@@ -3747,7 +3747,7 @@ async function loadRecordsWithExams(empId){
   const recs = await loadRecords(empId);
   const emp = roster.find(e=>e.id===empId);
   // Registros de examen ya importados que no tienen certificado adjunto: se genera y se guarda
-  const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && (!r.archivoData || (r.certV!==3 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(r.archivoNombre||''))));
+  const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && (!r.archivoData || (r.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(r.archivoNombre||''))));
   if(faltan.length && emp){
     let n = 0;
     for(const r of faltan){ if(await examAttachCert(r, emp)) n++; }
@@ -3782,13 +3782,14 @@ function examMeta(r){
 async function examAttachCert(rec, emp){
   try{
     if(!rec || rec.fuente!=='examen' || !emp) return false;
-    if(rec.archivoData && !(rec.certV!==3 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(rec.archivoNombre||''))) return false;
+    if(rec.archivoData && !(rec.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(rec.archivoNombre||''))) return false;
     await ensureLib('jspdf');
+    try{ await photosReady; hydratePhotos(); }catch(e){}
     if(!window.jspdf || !window.jspdf.jsPDF) return false;
     const url = examCertDataUrl(rec, emp);
     const tipo = rec.curso==='rr_attr' ? 'Kappa' : rec.curso==='rr_var' ? 'GageRR_Var' : 'Examen';
     rec.archivoNombre = `Certificado_${tipo}_${String(emp.empNum||emp.id).replace(/[^\w-]+/g,'')}_${rec.fecha||''}.pdf`;
-    rec.archivoData = url; rec.certV = 3;
+    rec.archivoData = url; rec.certV = 4;
     return true;
   }catch(err){ console.error('No se pudo generar el certificado del examen', err); return false; }
 }
