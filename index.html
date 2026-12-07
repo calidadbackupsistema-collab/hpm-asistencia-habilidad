@@ -3887,7 +3887,33 @@ function examCertDataUrl(rec, emp){
     doc.setFontSize(7); txt(GRAY); doc.text('0',bx,y+21); doc.text('100',bx+bwid,y+21,{align:'right'});
     y += 36;
   }
-  // ---- Detalle
+  // ---- Detalle (en Gage Variables: datos de referencia del estudio)
+  if(rrv){
+    const d = rec.examData || {}, nt = String(rec.nota||'');
+    const rx = (re)=>{ const m = re.exec(nt); return m ? m[1].trim() : null; };
+    const nv = (v)=> (v===null||v===undefined||v===''||(typeof v==='number'&&!isFinite(v))) ? null : v;
+    const pctGRR = nv(d.pctGRR) ?? rx(/Estudio [^:]*: %GR&R ([\d.]+)%/), ndc = nv(d.ndc) ?? rx(/ndc (\d+)/), pctOp = nv(d.pctOp) ?? rx(/individual ([\d.]+)%/);
+    const inst = nv(d.instrumento) ?? rx(/Instrumento (.+?)(?: ·|$)/), carac = nv(d.caracteristica) ?? rx(/Característica (.+?)(?: ·|$)/);
+    const clase = (v)=> v==null ? '' : (Number(v)<=10 ? 'Aceptable' : Number(v)<=30 ? 'Condicional' : 'No aceptable');
+    const ref = [
+      ['INSTRUMENTO DE MEDICION', inst||'—'],
+      ['CARACTERISTICA / ESPECIFICACION', carac||'—'],
+      ['%GR&R DEL ESTUDIO', pctGRR==null ? '—' : pctGRR+'%  ('+clase(pctGRR)+')'],
+      ['ndc (CATEGORIAS DISTINTAS)', ndc==null ? '—' : String(ndc)],
+      ['%GR&R INDIVIDUAL DEL OPERADOR', pctOp==null ? '—' : pctOp+'%' + (d.dictamen ? '  ('+d.dictamen+')' : '')],
+      ['RESOLUCION / ESTUDIO', (nv(d.resolucion) ? d.resolucion+'  ·  ' : '') + (rec.folio||'—')],
+    ];
+    secTitle('DATOS DE REFERENCIA DEL ESTUDIO');
+    ref.forEach((it,i)=>{
+      const x = M+(i%2)*(cw+6), yy = y+Math.floor(i/2)*15;
+      fill(LIGHT); doc.setDrawColor(...LINE); doc.roundedRect(x,yy,cw,12.5,2,2,'FD'); fill(NAVY); doc.rect(x,yy+2,1.4,8.5,'F');
+      doc.setFont('helvetica','bold'); doc.setFontSize(7); txt(GRAY); doc.text(it[0],x+5,yy+4.8);
+      doc.setFontSize(9.5); txt(NAVY); doc.text(doc.splitTextToSize(String(it[1]),cw-8)[0],x+5,yy+9.8);
+    });
+    y += 15*3 + 1;
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); txt(GRAY);
+    doc.text('Criterio %GR&R: <= 10% aceptable · 10-30% condicional · > 30% no aceptable (AIAG MSA).',M,y); y += 3;
+  } else {
   secTitle('DETALLE DEL RESULTADO');
   const det = String(rec.nota||'').replace(/κ/g,'Kappa').replace(/≥/g,'>=');
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
@@ -3896,8 +3922,9 @@ function examCertDataUrl(rec, emp){
   fill([250,251,254]); doc.setDrawColor(...LINE); doc.roundedRect(M,y,W-2*M,hbox,2,2,'FD');
   txt([40,48,60]); lines.forEach((l,i)=>doc.text(l,M+4,y+7+i*5.2));
   y += hbox + 6;
+  }
   // ---- Firmas
-  y = Math.max(y+14, 238);
+  y = Math.max(y+8, 236);
   doc.setDrawColor(120,130,145);
   [['Operador',nombre],['Supervisor',meta.inst||''],['Calidad','']].forEach((p,i)=>{
     const x = M+i*62; doc.line(x,y,x+54,y); doc.setFontSize(8.5); doc.setFont('helvetica','bold'); txt(NAVY); doc.text(p[0],x+27,y+5,{align:'center'});
