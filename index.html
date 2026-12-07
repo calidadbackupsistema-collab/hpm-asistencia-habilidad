@@ -9,6 +9,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 
 <!-- ============================================================
      FIREBASE — backend real para que esta app funcione fuera de
@@ -3643,7 +3644,7 @@ async function syncExamResults(force){
         const done = [];
         items.forEach(it=>{
           const e = byNum[normEmpNum(it.emp)];
-          if(!e){ pend.push(it); return; }
+          if(!e){ pend.push(Object.assign({}, it, {_doc: box.doc})); return; }
           (porEmp[e.id] = porEmp[e.id] || []).push(it);
           done.push(it);
         });
@@ -3656,12 +3657,14 @@ async function syncExamResults(force){
       for(const empId of Object.keys(porEmp)){
         const recs = await loadRecords(empId);
         const ya = new Set(recs.entrenamientos.filter(r=>r.examId).map(r=>r.examId));
-        porEmp[empId].forEach(it=>{
+        for(const it of porEmp[empId]){
           if(!ya.has(it.id)){
-            recs.entrenamientos.push(Object.assign(examItemToRec(it), {id: 'r'+Date.now()+Math.floor(Math.random()*1000)}));
+            const nr = Object.assign(examItemToRec(it), {id: 'r'+Date.now()+Math.floor(Math.random()*1000)});
+            await examAttachCert(nr, roster.find(x=>x.id===empId));
+            recs.entrenamientos.push(nr);
             imported++;
           }
-        });
+        }
         await saveRecords(empId, recs);
       }
       if(flagged) await saveRoster();
@@ -3676,6 +3679,11 @@ async function syncExamResults(force){
   try{ return await examSyncBusy; } finally { examSyncBusy = null; }
 }
 function examItemToRec(it){
+  const r = examItemToRecBase(it);
+  try{ const d = JSON.parse(JSON.stringify(it)); delete d._doc; r.examData = d; }catch(e){}
+  return r;
+}
+function examItemToRecBase(it){
   if(it.examen==='rr_var'){
     const f = v => (v===null||v===undefined) ? 'N/A' : v+'%';
     return {
@@ -3707,25 +3715,165 @@ function examItemToRec(it){
 /* Carga el expediente sumando exámenes pendientes de importar (sin guardarlos) */
 async function loadRecordsWithExams(empId){
   const recs = await loadRecords(empId);
+  const emp = roster.find(e=>e.id===empId);
+  // Registros de examen ya importados que no tienen certificado adjunto: se genera y se guarda
+  const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && !r.archivoData);
+  if(faltan.length && emp){
+    let n = 0;
+    for(const r of faltan){ if(await examAttachCert(r, emp)) n++; }
+    if(n && !isReadOnly()) await saveRecords(empId, recs);
+  }
   const pend = examPendingByEmp[empId] || [];
   if(pend.length){
     const ya = new Set(recs.entrenamientos.filter(r=>r.examId).map(r=>r.examId));
-    pend.forEach(it=>{ if(!ya.has(it.id)) recs.entrenamientos.push(Object.assign(examItemToRec(it), {_pendiente:true})); });
+    for(const it of pend){ if(!ya.has(it.id)){ const pr = Object.assign(examItemToRec(it), {_pendiente:true}); if(emp) await examAttachCert(pr, emp); recs.entrenamientos.push(pr); } }
   }
   return recs;
 }
+/* ---- Certificado PDF automático del examen (Kappa / ANOVA / Básicos) ---- */
+function examMeta(r){
+  const d = r.examData || {};
+  const nota = r.nota || '';
+  const m = (re)=>{ const x = re.exec(nota); return x ? x[1] : null; };
+  const num = v => (v===null||v===undefined||v==='N/A') ? null : Number(v);
+  const dict = d.dictamen || (/NO CERTIFICA/.test(nota)?'NO CERTIFICA':/MARGINAL/.test(nota)?'MARGINAL':/CERTIFICA/.test(nota)?'CERTIFICA':'');
+  return {
+    kappa: d.kappa!=null ? d.kappa : num(m(/κ vs estándar ([\d.]+|N\/A)%/)),
+    efect: d.efectividad!=null ? d.efectividad : num(m(/Efectividad ([\d.]+|N\/A)%/)),
+    correctas: d.correctas!=null ? d.correctas : num(m(/\((\d+)\/\d+\)/)),
+    total: d.total!=null ? d.total : num(m(/\(\d+\/(\d+)\)/)),
+    kRep: d.kRep!=null ? d.kRep : num(m(/κ Rep ([\d.]+|N\/A)%/)),
+    dictamen: dict,
+    area: d.area || m(/Proceso (\S+)/) || '',
+    inst: d.inst || m(/(?:Supervisor|Realizó|Instructor): ([^·]+)/) || '',
+    hora: d.hora || r.hora || ''
+  };
+}
+async function examAttachCert(rec, emp){
+  try{
+    if(!rec || rec.archivoData || rec.fuente!=='examen' || !emp) return false;
+    if(!window.jspdf || !window.jspdf.jsPDF) return false;
+    const url = examCertDataUrl(rec, emp);
+    const tipo = rec.curso==='rr_attr' ? 'Kappa' : rec.curso==='rr_var' ? 'GageRR_Var' : 'Examen';
+    rec.archivoNombre = `Certificado_${tipo}_${String(emp.empNum||emp.id).replace(/[^\w-]+/g,'')}_${rec.fecha||''}.pdf`;
+    rec.archivoData = url;
+    return true;
+  }catch(err){ console.error('No se pudo generar el certificado del examen', err); return false; }
+}
+function examCertDataUrl(rec, emp){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({unit:'mm', format:'a4'});
+  const W = 210, M = 15, meta = examMeta(rec);
+  const attr = rec.curso==='rr_attr', rrv = rec.curso==='rr_var';
+  const titulo = attr ? 'ESTUDIO KAPPA DE ATRIBUTOS' : rrv ? 'ESTUDIO GAGE R&R DE VARIABLES (ANOVA)' : 'EXAMEN BASICOS DE CALIDAD';
+  const sub = attr ? 'Certificado de inspeccion visual · basado en MSA 4a Ed. · Criterios internos HPM' : rrv ? 'Gage R&R por ANOVA · Criterios internos HPM' : 'Examen de conocimientos · Criterios internos HPM';
+  const ok = rec.resultado==='Pass';
+  const col = ok ? [24,128,56] : [200,40,40];
+  doc.setFillColor(14,42,71); doc.rect(0,0,W,30,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('HYUNDAI POLYTECH MEXICO',M,11);
+  doc.setFontSize(17); doc.text(titulo,M,20); doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(sub,M,26);
+  doc.setTextColor(30,30,30);
+  // dictamen
+  const dict = attr ? (meta.dictamen||(ok?'CERTIFICA':'NO CERTIFICA')) : (ok ? 'PASS' : 'NO PASS');
+  doc.setFillColor(...(dict==='MARGINAL'?[200,140,0]:col)); doc.roundedRect(W-M-52,38,52,14,3,3,'F');
+  doc.setTextColor(255,255,255); doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.text(dict,W-M-26,47.3,{align:'center'});
+  doc.setTextColor(30,30,30);
+  const rows = [
+    ['Operador', (emp.fullName||emp.name||'').toString().toUpperCase()],
+    ['No. de empleado', String(emp.empNum||'—')],
+    ['Area / Departamento', (emp.area||'') + (typeof deptOfArea==='function' ? ' · ' + deptOfArea(emp.area) : '')],
+    ['Fecha / Hora', (rec.fecha||'') + (meta.hora ? '  ' + meta.hora : '')],
+    [attr ? 'Proceso evaluado' : 'Curso', attr ? (meta.area||'—') : (typeof trnCourse==='function' && trnCourse(rec.curso) ? trnCourse(rec.curso).es : (rec.curso||''))],
+    [attr ? 'Supervisor' : 'Responsable', meta.inst||'—'],
+    ['Folio', rec.folio||'—'],
+  ];
+  let y = 40;
+  doc.setFontSize(10);
+  rows.forEach(([k,v])=>{ doc.setFont('helvetica','bold'); doc.text(k+':',M,y); doc.setFont('helvetica','normal'); doc.text(String(v).slice(0,70),M+42,y); y += 7; });
+  y = Math.max(y, 70) + 4;
+  // metricas
+  const boxes = [];
+  if(attr){
+    if(meta.kappa!=null) boxes.push(['Kappa vs estandar', meta.kappa+'%']);
+    if(meta.efect!=null) boxes.push(['Efectividad', meta.efect+'%' + (meta.correctas!=null&&meta.total?(' ('+meta.correctas+'/'+meta.total+')'):'')]);
+    if(meta.kRep!=null) boxes.push(['Kappa repetibilidad', meta.kRep+'%']);
+  } else if(rec.grado!==undefined && rec.grado!==null && rec.grado!==''){
+    boxes.push(['Calificacion', rec.grado + (rrv ? '' : '%')]);
+  }
+  if(boxes.length){
+    const bw = (W-2*M-(boxes.length-1)*6)/boxes.length;
+    boxes.forEach((b,i)=>{ const x = M+i*(bw+6);
+      doc.setDrawColor(190,200,215); doc.setFillColor(244,247,252); doc.roundedRect(x,y,bw,24,3,3,'FD');
+      doc.setFont('helvetica','bold'); doc.setFontSize(15); doc.setTextColor(14,42,71); doc.text(b[1],x+bw/2,y+11,{align:'center'});
+      doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(90,100,115); doc.text(b[0],x+bw/2,y+19,{align:'center'}); });
+    y += 32;
+  }
+  doc.setTextColor(30,30,30);
+  if(attr){
+    doc.setFontSize(8.5); doc.setTextColor(90,100,115);
+    doc.text('Criterio: CERTIFICA Kappa >= 65%  ·  MARGINAL 55-64%  ·  NO CERTIFICA < 55%',M,y); y += 9; doc.setTextColor(30,30,30);
+  }
+  // detalle
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.text('Detalle del resultado',M,y); y += 6;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  const det = String(rec.nota||'').replace(/κ/g,'Kappa').replace(/≥/g,'>=');
+  doc.splitTextToSize(det, W-2*M).slice(0,14).forEach(l=>{ doc.text(l,M,y); y += 5.2; });
+  // firmas
+  y = Math.max(y+18, 225);
+  doc.setDrawColor(120,130,145);
+  [['Operador',(emp.fullName||emp.name||'').toString().toUpperCase()],['Supervisor',meta.inst||''],['Calidad','']].forEach((p,i)=>{
+    const x = M+i*62; doc.line(x,y,x+54,y); doc.setFontSize(8.5); doc.setFont('helvetica','bold'); doc.text(p[0],x+27,y+5,{align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.text(String(p[1]).slice(0,34),x+27,y+9.5,{align:'center'}); });
+  doc.setFontSize(7.5); doc.setTextColor(120,130,145);
+  doc.text('Certificado generado automaticamente por el sistema a partir del resultado registrado del examen' + (rec.examId?(' (ID '+rec.examId+')'):'') + '.', M, 285);
+  doc.text('Resumen de resultados; la tabla pieza por pieza y las fotos estan en el reporte original del examen.', M, 289);
+  return doc.output('datauristring');
+}
 function examUnmatchedNotice(){
   if(!examUnmatched.length) return '';
-  const list = examUnmatched.slice(0,8).map(it=>`${escapeHtml(it.name||'—')} (${escapeHtml(String(it.emp||'sin No.'))}, ${it.examen==='rr_attr'?'Gage R&R Atributos':it.examen==='rr_var'?'Gage R&R Variables':'Básicos'}, ${escapeHtml(it.fecha||'')})`).join(' · ');
-  const more = examUnmatched.length>8 ? ` +${examUnmatched.length-8}` : '';
-  const txt = currentLang==='en' ? `${examUnmatched.length} exam result(s) don't match an employee number in Manpower:`
-            : currentLang==='ko' ? `시험 결과 ${examUnmatched.length}건이 Manpower 사번과 일치하지 않습니다:`
-            : `${examUnmatched.length} resultado(s) del examen no coinciden con un No. de empleado del Manpower:`;
-  const fix = currentLang==='en' ? 'Fix the employee number in Manpower and they will be imported automatically.'
-            : currentLang==='ko' ? 'Manpower에서 사번을 수정하면 자동으로 반영됩니다.'
-            : 'Corrige el No. de empleado en Manpower y se importarán solos.';
+  const tipo = it => it.examen==='rr_attr'?'Gage R&R Atributos':it.examen==='rr_var'?'Gage R&R Variables':'Básicos';
+  const txt = currentLang==='en' ? `${examUnmatched.length} exam result(s) don't match an employee number in Manpower. Assign each one to an employee:`
+            : currentLang==='ko' ? `시험 결과 ${examUnmatched.length}건이 Manpower 사번과 일치하지 않습니다. 직원을 지정하세요:`
+            : `${examUnmatched.length} resultado(s) del examen no coinciden con un No. de empleado del Manpower. Asigna cada uno a su empleado:`;
+  const dl = roster.filter(e=>e.active!==false).slice().sort(nameCmp).map(e=>`<option value="${escapeHtml(e.name)} · ${escapeHtml(String(e.empNum||''))}"></option>`).join('');
+  const rows = examUnmatched.slice(0,25).map((it,k)=>{
+    const det = [it.kappa!=null?('κ '+it.kappa+'%'):'', it.efectividad!=null?('Efect. '+it.efectividad+'%'):'', it.pct!=null?(it.pct+'%'):'', it.dictamen||'', it.inst?('Sup.: '+it.inst):''].filter(Boolean).join(' · ');
+    return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px dashed #F0C36D;">
+      <span style="flex:1 1 320px"><b>${escapeHtml(it.name||'—')}</b> · No. capturado: <b>${escapeHtml(String(it.emp||'sin No.'))}</b> · ${tipo(it)} · ${escapeHtml(it.fecha||'')} ${escapeHtml(it.hora||'')}<br><span style="color:#9A6B00">${escapeHtml(det)}</span></span>
+      <input list="exDL" id="exAs${k}" placeholder="Buscar empleado…" style="flex:1 1 220px;min-width:180px;padding:6px 8px;border:1px solid #E0B050;border-radius:8px;">
+      <button class="btn" type="button" onclick="examAssign(${k})">Asignar</button></div>`;
+  }).join('');
+  const more = examUnmatched.length>25 ? `<div>+${examUnmatched.length-25} más…</div>` : '';
   return `<div style="margin:0 0 12px;padding:9px 12px;border:1px solid #F0C36D;background:#FFF8E6;border-radius:10px;font-size:12px;color:#7A5300;">
-    <b>${txt}</b> ${list}${more}<br><span style="color:#9A6B00">${fix}</span></div>`;
+    <b>${txt}</b><datalist id="exDL">${dl}</datalist>${rows}${more}</div>`;
+}
+/* Asigna a mano un resultado de la bandeja a un empleado (recuperación de estudios sin No. válido) */
+async function examAssign(k){
+  if(guardReadOnly()) return;
+  const it = examUnmatched[k]; if(!it) return;
+  const v = (document.getElementById('exAs'+k)||{}).value || '';
+  const emp = roster.find(e=> (e.name+' · '+String(e.empNum||'')) === v);
+  if(!emp){ alert('Elige un empleado de la lista (nombre · No.).'); return; }
+  if(!confirm('¿Asignar este resultado a '+emp.name+' (No. '+(emp.empNum||'—')+')?')) return;
+  try{
+    const recs = await loadRecords(emp.id);
+    if(!recs.entrenamientos.some(r=>r.examId===it.id)){
+      const rec = Object.assign(examItemToRec(it), {id:'r'+Date.now()+Math.floor(Math.random()*1000)});
+      rec.nota = (rec.nota||'') + ' · No. capturado en el examen: ' + (it.emp||'—') + (it.name?(' ('+it.name+')'):'');
+      await examAttachCert(rec, emp);
+      recs.entrenamientos.push(rec);
+      await saveRecords(emp.id, recs);
+    }
+    if(!isQualityEmp(emp) && !emp.inMatriz){ emp.inMatriz = true; await saveRoster(); }
+    if(window.__fb && window.__fb.updateDoc && it._doc){
+      const { db, doc, getDoc, updateDoc, arrayRemove } = window.__fb;
+      const ref = doc(db,'kv',it._doc); const snap = await getDoc(ref);
+      const orig = snap.exists() ? (snap.data().items||[]).find(x=>x.id===it.id) : null;
+      if(orig) await updateDoc(ref, { items: arrayRemove(orig), updatedAt: Date.now() });
+    }
+    examUnmatched.splice(k,1);
+    await renderMatrizHabilidad();
+  }catch(err){ alert('No se pudo asignar: '+err.message); }
 }
 
 /* Último registro por curso (incluye R&R históricos guardados en "certificados") */
