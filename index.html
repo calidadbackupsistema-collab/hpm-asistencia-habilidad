@@ -1750,7 +1750,25 @@ async function ensureLib(k){
   return L[1]();
 }
 let PHOTO_DB = {};
-const photosReady = ensureAsset('fotos.js?v=20261207').then(ok=>{ if(ok) PHOTO_DB = window.__PHOTO_DB||{}; return ok; });
+let _photosP = null, _photosOk = false;
+function loadPhotos(){
+  if(!_photosP) _photosP = ensureAsset('fotos.js?v=20261207').then(ok=>{ if(ok){ PHOTO_DB = window.__PHOTO_DB||{}; _photosOk = true; try{ hydratePhotos(); }catch(e){} } else { _photosP = null; } return ok; });
+  return _photosP;
+}
+/* Fotos solo cuando una vista las necesita; al llegar se vuelve a dibujar la vista activa */
+function ensurePhotosFor(panelKey){
+  if(_photosOk || !['asistencia','personal','tarjetas','adn'].includes(panelKey)) return;
+  loadPhotos().then(ok=>{
+    if(!ok) return;
+    const act = document.querySelector('.tab.active'); if(!act || act.dataset.panel!==panelKey) return;
+    try{
+      if(panelKey==='asistencia'){ drawAreaBlocks(); }
+      else if(panelKey==='personal') renderRoster();
+      else if(panelKey==='tarjetas') renderCardGrid();
+      else if(panelKey==='adn'){ renderAdnWall(); }
+    }catch(e){ console.error(e); }
+  });
+}
 
 const STATUS_DEF = [
   {key:'presente',      label:'Presente',              short:'P',    quick:true},
@@ -1879,7 +1897,6 @@ function rosterForSave(){
   });
 }
 async function saveRoster(){
-  try{ await photosReady; }catch(e){}
   await storageSet('roster:employees', JSON.stringify(rosterForSave()), true);
 }
 
@@ -1981,6 +1998,7 @@ function renderGroupBanner(){
 }
 
 async function renderAsistenciaView(){
+  window.__asistInit = true;
   document.getElementById('dateInput').value = currentDate;
   currentDayRecords = await loadDayRecords(currentDate);
   drawAreaBlocks();
@@ -3690,7 +3708,6 @@ async function syncExamResults(force){
         for(const it of porEmp[empId]){
           if(!ya.has(it.id)){
             const nr = Object.assign(examItemToRec(it), {id: 'r'+Date.now()+Math.floor(Math.random()*1000)});
-            await examAttachCert(nr, roster.find(x=>x.id===empId));
             recs.entrenamientos.push(nr);
             imported++;
           }
@@ -3743,12 +3760,12 @@ function examItemToRecBase(it){
   };
 }
 /* Carga el expediente sumando exámenes pendientes de importar (sin guardarlos) */
-async function loadRecordsWithExams(empId){
+async function loadRecordsWithExams(empId, noCert){
   const recs = await loadRecords(empId);
   const emp = roster.find(e=>e.id===empId);
   // Registros de examen ya importados que no tienen certificado adjunto: se genera y se guarda
   const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && (!r.archivoData || (r.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(r.archivoNombre||''))));
-  if(faltan.length && emp){
+  if(!noCert && faltan.length && emp){
     let n = 0;
     for(const r of faltan){ if(await examAttachCert(r, emp)) n++; }
     if(n && !isReadOnly()) await saveRecords(empId, recs);
@@ -3756,7 +3773,7 @@ async function loadRecordsWithExams(empId){
   const pend = examPendingByEmp[empId] || [];
   if(pend.length){
     const ya = new Set(recs.entrenamientos.filter(r=>r.examId).map(r=>r.examId));
-    for(const it of pend){ if(!ya.has(it.id)){ const pr = Object.assign(examItemToRec(it), {_pendiente:true}); if(emp) await examAttachCert(pr, emp); recs.entrenamientos.push(pr); } }
+    for(const it of pend){ if(!ya.has(it.id)){ const pr = Object.assign(examItemToRec(it), {_pendiente:true}); if(emp && !noCert) await examAttachCert(pr, emp); recs.entrenamientos.push(pr); } }
   }
   return recs;
 }
@@ -3784,7 +3801,7 @@ async function examAttachCert(rec, emp){
     if(!rec || rec.fuente!=='examen' || !emp) return false;
     if(rec.archivoData && !(rec.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(rec.archivoNombre||''))) return false;
     await ensureLib('jspdf');
-    try{ await photosReady; hydratePhotos(); }catch(e){}
+    try{ await loadPhotos(); hydratePhotos(); }catch(e){}
     if(!window.jspdf || !window.jspdf.jsPDF) return false;
     const url = examCertDataUrl(rec, emp);
     const tipo = rec.curso==='rr_attr' ? 'Kappa' : rec.curso==='rr_var' ? 'GageRR_Var' : 'Examen';
@@ -4083,6 +4100,7 @@ async function renderExpediente(empId){
   const content = document.getElementById('expedienteContent');
   if(!emp){ content.innerHTML = `<div class="empty-state">${currentLang==='en'?'Employee not found or deactivated.':(currentLang==='ko'?'직원을 찾을 수 없거나 비활성화되었습니다.':'Empleado no encontrado o dado de baja.')}</div>`; return; }
   await syncExamResults(true);   // trae resultados nuevos del examen antes de mostrar la tarjeta
+  try{ await loadPhotos(); }catch(e){}
   if(!document.getElementById('expedienteContent')) return;
   const recs = await loadRecordsWithExams(empId);
   const isGP12 = emp.area === 'GP12';
@@ -4696,7 +4714,7 @@ async function openCertificate(empId, kind){
   const st = certStatus(emp, recs);
   const c = kind==='cal' ? st.cal : st.exc;
   if(!c.ok){ win.close(); alert(ct(kind)+' — '+ct('pend')+'\n• '+c.missing.join('\n• ')); return; }
-  try{ await photosReady; }catch(e){}
+  try{ await loadPhotos(); }catch(e){}
   if(!CERT_BG_CAL){ await ensureAsset('certbg.js?v=20261207'); const _b=window.__CERT_BG||{}; CERT_BG_CAL=_b.cal||''; CERT_BG_EXC=_b.exc||''; }
   const esc = escapeHtml, exp = c.fecha, ven = certAddYears(exp, CERT_VIG_YEARS);
   const nivel = emp.qualification ? ` · NIVEL ${esc(emp.qualification)}` : '';
@@ -4784,7 +4802,7 @@ async function renderMatrizHabilidad(){
 
   // Cálculo por persona: cada columna aplicable aporta un puntaje 0-100
   const all = await Promise.all(base.map(async e=>{
-    const recs = await loadRecordsWithExams(e.id);
+    const recs = await loadRecordsWithExams(e.id, true);
     const mx = mxRowFor(e, recs);
     return Object.assign({emp:e, cert:certStatus(e, recs, mx)}, mx);
   }));
@@ -6091,9 +6109,10 @@ function switchTab(panelKey){
   if(panelKey==='personal') renderRoster();
   if(panelKey==='tarjetas') renderCardGrid();
   if(panelKey==='rrhh') renderRrhh();
-  if(panelKey==='asistencia'){ drawAreaBlocks(); renderKpis(); }
+  if(panelKey==='asistencia'){ if(!window.__asistInit) renderAsistenciaView(); else { drawAreaBlocks(); renderKpis(); } }
   if(panelKey==='matriz') renderMatrizHabilidad();
   if(panelKey==='plan') renderPlan();
+  ensurePhotosFor(panelKey);
   if(panelKey==='adn') renderAdn(); else if(typeof adnHandStop==='function' && adnHand.running) adnHandStop();
 }
 
@@ -6130,7 +6149,6 @@ async function startApp(){
   hydratePhotos();
   updateTitles();
   syncExamResults(true);
-  photosReady.then(ok=>{ if(ok){ try{ rrRefreshAll(); }catch(e){} try{ renderAdnWall(); }catch(e){} } });
   document.getElementById('adnSearch').addEventListener('input', ()=>{ renderAdnWall(); adnApplyFilter(); });
   document.getElementById('adnArea').addEventListener('change', ()=>{ renderAdnWall(); adnApplyFilter(); adnRefreshHud(); });
   document.getElementById('printAdn').addEventListener('click', printAdn);
@@ -6201,8 +6219,10 @@ async function startApp(){
     if(!showExpediente(empFound.id)){
       await renderAsistenciaView();
     }
+  } else if(!isDepto(currentUser) && document.querySelector('.tab[data-panel="matriz"]')){
+    switchTab('matriz');   // arranque ligero: solo la Matriz de Habilidad
   } else {
-    await renderAsistenciaView();
+    await renderAsistenciaView(); ensurePhotosFor('asistencia');
   }
 }
 
