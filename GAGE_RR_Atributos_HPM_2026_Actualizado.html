@@ -1403,7 +1403,8 @@ async function queueRRResults(opStats, repro){
       fecha, hora, turno:S.date, name:S.operators[i], emp:S.opNums[i], area:S.process, inst:S.sup,
       kappa: pct(os.kStd.kappa), efectividad: pct(os.kStd.accuracy), correctas: os.kStd.agree, total: os.kStd.n,
       kRep: pct(os.kRep.kappa), kRepro: pares.length ? pct(pares.reduce((a,b)=>a+b,0)/pares.length) : null,
-      dictamen: v.label, passed: v.label==='CERTIFICA'
+      dictamen: v.label, passed: v.label==='CERTIFICA',
+      detalle: { piezas: S.pieces.map((p,pi)=>({ p:p.pieza, c:p.criterio||'', std:p.condicion, r:[0,1,2].map(r=>S.answers[i][r][pi]||'') })) }
     };
   });
   const pend=rrLoadPending(); pend.push(...items); rrSavePending(pend);

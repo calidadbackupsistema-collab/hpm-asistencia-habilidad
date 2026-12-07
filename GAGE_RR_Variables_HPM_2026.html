@@ -238,7 +238,7 @@ async function rvFlush(){const items=rvLoad();if(!items.length)return true;if(!c
 function buildMatrixItems(folio,savedAt){const a=result,d=new Date(savedAt),p=n=>String(n).padStart(2,'0'),r1=v=>v==null||!Number.isFinite(v)?null:Math.round(v*10)/10,r6=v=>v==null||!Number.isFinite(v)?null:Number(v.toPrecision(6));
  const hoy=d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
  return opStats(a).map(s=>({id:folio+'-OP'+(s.j+1)+'-'+savedAt,examen:'rr_var',emp:state.meta.empNums[s.j],name:state.meta.operators[s.j]||'',fecha:/^\d{4}-\d{2}-\d{2}$/.test(state.meta.date)?state.meta.date:hoy,hora:p(d.getHours())+':'+p(d.getMinutes()),
-  folio,passed:s.passed,grado:s.grado,pctOp:r1(s.pct),pctGRR:r1(a.pct),ndc:a.ndc,sigEV:r6(s.sig),sesgo:r6(s.bias),dictamen:s.dictamen,inst:String(state.meta.author||''),instrumento:String(state.meta.instrument||''),caracteristica:String(state.meta.characteristic||'')}));}
+  folio,passed:s.passed,grado:s.grado,pctOp:r1(s.pct),pctGRR:r1(a.pct),ndc:a.ndc,sigEV:r6(s.sig),sesgo:r6(s.bias),dictamen:s.dictamen,detalle:{med:state.data.map(row=>[0,1,2].map(t=>number(row[s.j*3+t])))},inst:String(state.meta.author||''),instrumento:String(state.meta.instrument||''),caracteristica:String(state.meta.characteristic||'')}));}
 async function loadRoster(){if(!cloudReady)return;const {db,doc,getDoc}=window.__fbGRR;
  try{const snap=await getDoc(doc(db,'kv','roster:employees'));if(!snap.exists())return;let list=snap.data().value;if(typeof list==='string')list=JSON.parse(list);if(!Array.isArray(list))return;
   rosterMap={};const dl=$('rosterList');dl.replaceChildren();

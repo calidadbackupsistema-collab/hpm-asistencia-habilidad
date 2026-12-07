@@ -716,7 +716,8 @@ function saveHistory(){
     fecha:`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`,hora:`${p(d.getHours())}:${p(d.getMinutes())}`,
     name:S.name,emp:S.emp,area:S.area,shift:S.shift,inst:S.inst||"",score:S.score,total:20,
     pct:Math.round(S.score/20*100),passed:S.passed,mins:Math.max(1,Math.round((S.end-S.start)/60000)),
-    wrong:S.items.filter(x=>x.ans!==0).map(x=>Q[x.qi].s).join(" ")});
+    wrong:S.items.filter(x=>x.ans!==0).map(x=>Q[x.qi].s).join(" "),
+    detalle:{preguntas:S.items.map(x=>{const q=Q[x.qi];return {s:q.s,q:q.q.es,r:x.ans===null?"":q.o[x.ans].es,ok:x.ans===0,c:x.ans===0?"":q.o[0].es};})}});
 }
 function renderHistory(){
   const h=loadHistory();
