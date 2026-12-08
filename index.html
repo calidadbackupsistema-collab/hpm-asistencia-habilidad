@@ -382,7 +382,9 @@
   .roster-row input, .roster-row select{border:1px solid var(--line-strong);border-radius:6px;padding:5px 7px;font-size:12.5px;font-family:inherit;width:100%;}
   .mini-tag{display:inline-block;background:var(--surface-alt);color:var(--ink-soft);font-size:11px;font-weight:700;
     padding:5px 0;border-radius:6px;text-align:center;width:100%;}
-  .roster-row.inactive{opacity:.45;}
+  .rm-btns{display:flex;gap:4px;}
+  .roster-row.inactive > *:not(.icon-btn):not(.rm-btns){opacity:.5;filter:blur(1.6px);pointer-events:none;}
+  .roster-row.inactive .icon-btn.del{color:#c62828;border-color:#c62828;}
   .icon-btn{border:none;background:transparent;cursor:pointer;color:var(--ink-faint);font-size:14px;padding:4px 6px;}
   .icon-btn:hover{color:var(--falta-i);}
 
@@ -532,6 +534,15 @@
   }
 
   /* ---------- Tarjetas digitales (credencial vertical) ---------- */
+  .pf-list{display:flex;flex-direction:column;gap:6px;padding:4px 0 24px;}
+  .pf-hint{padding:36px 16px;text-align:center;color:var(--ink-faint);font-size:14px;}
+  .pf-row{display:grid;grid-template-columns:44px 1fr auto;gap:12px;align-items:center;background:#fff;border:1px solid var(--line,#e3e8f0);border-left:4px solid #D7263D;border-radius:8px;padding:10px 14px;cursor:pointer;}
+  .pf-row:hover{background:#f6f9fd;}
+  .pf-ini{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:14px;}
+  .pf-name{font-weight:700;color:#0F3157;}
+  .pf-sub{font-size:12px;color:#5a6473;margin-top:2px;}
+  .pf-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:10px;margin-left:6px;}
+  .pf-badge.white{background:#e7edf7;color:#0F3157;} .pf-badge.blue{background:#dff1ff;color:#0b5c8e;}
   .card-grid{
     display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;justify-items:center;
   }
@@ -953,7 +964,7 @@
   <div class="tab" data-panel="matriz" data-i18n="tab_matriz">Matriz de Habilidad</div>
   <div class="tab" data-panel="plan" data-i18n="tab_plan">Plan de Capacitación</div>
   <div class="tab" data-panel="personal" data-i18n="tab_personal">Manpower</div>
-  <div class="tab" data-panel="tarjetas" data-i18n="tab_tarjetas">Tarjetas digitales</div>
+  <div class="tab" data-panel="tarjetas" data-i18n="tab_tarjetas">Perfiles</div>
   <div class="tab" data-panel="adn" data-i18n="tab_adn">ADN de Calidad</div>
   <div class="tab" data-panel="rrhh" data-i18n="tab_rrhh">RRHH</div>
 </div>
@@ -1126,16 +1137,20 @@
   <!-- ================= TARJETAS DIGITALES ================= -->
   <div class="panel" id="panel-tarjetas">
     <div class="controlbar no-print">
-      <div class="field"><label data-i18n="lbl_buscar">Buscar</label><input type="text" id="cardSearch" data-i18n-placeholder="ph_nombre" placeholder="Nombre..."></div>
+      <div class="field"><label>Nombre o No. de empleado</label><input type="text" id="cardSearch" placeholder="Nombre o número..."></div>
       <div class="field">
         <label data-i18n="lbl_area">Área</label>
         <select id="cardArea"><option value="" data-i18n="opt_todas">Todas</option></select>
       </div>
+      <div class="field">
+        <label>Tipo</label>
+        <select id="cardCollar"><option value="">Todos</option><option value="white">White Collars</option><option value="blue">Blue Collars</option></select>
+      </div>
+      <button class="btn primary" id="cardGo">Consultar</button>
       <div class="spacer"></div>
-      <span style="font-size:12px;color:var(--ink-faint);" data-i18n="cards_hint">Clic en una tarjeta para ver el expediente completo</span>
-      <button class="btn primary" id="printCards" data-i18n="btn_print_cards">Imprimir tarjetas</button>
+      <button class="btn ghost" id="printCards" data-i18n="btn_print_cards">Imprimir tarjetas</button>
     </div>
-    <div class="card-grid" id="cardGrid"></div>
+    <div id="cardGrid" class="pf-list"></div>
   </div>
 
   <!-- ================= ADN DE CALIDAD ================= -->
@@ -1225,7 +1240,7 @@
   <!-- ================= EXPEDIENTE INDIVIDUAL ================= -->
   <div class="panel" id="panel-expediente">
     <div class="controlbar no-print">
-      <button class="btn ghost" id="backToCards" data-i18n="btn_back_cards">‹ Volver a tarjetas</button>
+      <button class="btn ghost" id="backToCards" data-i18n="btn_back_cards">‹ Volver</button>
       <div class="spacer"></div>
     </div>
     <div id="expedienteContent"></div>
@@ -1421,7 +1436,7 @@ const I18N = {
     login_placeholder:'Contraseña', login_btn:'Ingresar',
     hero_title:'Control de Asistencia — Departamento de Calidad', hero_sub:'Calidad (Grupos A / B) · Personal de Planta',
     tab_asistencia:'Asistencia diaria', tab_historial:'Historial', tab_dashboard:'Dashboard',
-    tab_rrhh:'RRHH', tab_matriz:'Matriz de Habilidad', tab_plan:'Plan de Capacitación', btn_listado:'🖨 Imprimir Listado de Calidad', tab_personal:'Manpower', tab_tarjetas:'Tarjetas digitales', tab_adn:'ADN de Calidad',
+    tab_rrhh:'RRHH', tab_matriz:'Matriz de Habilidad', tab_plan:'Plan de Capacitación', btn_listado:'🖨 Imprimir Listado de Calidad', tab_personal:'Manpower', tab_tarjetas:'Perfiles', tab_adn:'ADN de Calidad',
     lbl_fecha:'Fecha', lbl_grupo:'Grupo', lbl_area:'Área', lbl_desde:'Desde', lbl_hasta:'Hasta',
     lbl_empleado:'Empleado', lbl_estatus:'Estatus', lbl_buscar:'Buscar',
     opt_todos:'Todos', opt_todas:'Todas', opt_grupo_a:'Grupo A', opt_grupo_b:'Grupo B',
@@ -1436,7 +1451,7 @@ const I18N = {
     matriz_legend_title:'Nivel del operador:', nivel_a:'Experto en el área', nivel_b:'Puede enseñar a otros',
     nivel_c:'Puede operar sin supervisión', nivel_d:'Necesita capacitación y supervisión',
     ph_nombre:'Nombre...', cards_hint:'Clic en una tarjeta para ver el expediente completo',
-    btn_print_cards:'Imprimir tarjetas', btn_back_cards:'‹ Volver a tarjetas',
+    btn_print_cards:'Imprimir tarjetas', btn_back_cards:'‹ Volver',
     cal_toggle_title:'Ver calendario del equipo',
     kpi_presentes_hoy:'Presentes hoy', word_presentes:'presentes', kpi_ausentismo_dia:'Ausentismo del día',
     kpi_faltas_injust:'Faltas injustificadas', kpi_incapacidades:'Incapacidades activas',
@@ -1489,7 +1504,7 @@ const I18N = {
     login_placeholder:'Password', login_btn:'Sign in',
     hero_title:'Attendance Control — Quality Department', hero_sub:'Quality (Groups A / B) · Plant Staff',
     tab_asistencia:'Daily Attendance', tab_historial:'History', tab_dashboard:'Dashboard',
-    tab_rrhh:'HR', tab_matriz:'Skill Matrix', tab_plan:'Training Plan', btn_listado:'🖨 Print Quality Roster', tab_personal:'Manpower', tab_tarjetas:'Digital ID Cards', tab_adn:'Quality DNA',
+    tab_rrhh:'HR', tab_matriz:'Skill Matrix', tab_plan:'Training Plan', btn_listado:'🖨 Print Quality Roster', tab_personal:'Manpower', tab_tarjetas:'Profiles', tab_adn:'Quality DNA',
     lbl_fecha:'Date', lbl_grupo:'Group', lbl_area:'Area', lbl_desde:'From', lbl_hasta:'To',
     lbl_empleado:'Employee', lbl_estatus:'Status', lbl_buscar:'Search',
     opt_todos:'All', opt_todas:'All', opt_grupo_a:'Group A', opt_grupo_b:'Group B',
@@ -1504,7 +1519,7 @@ const I18N = {
     matriz_legend_title:'Operator level:', nivel_a:'Expert in the area', nivel_b:'Can teach others',
     nivel_c:'Can operate without supervision', nivel_d:'Needs training and supervision',
     ph_nombre:'Name...', cards_hint:'Click a card to view the full record',
-    btn_print_cards:'Print cards', btn_back_cards:'‹ Back to cards',
+    btn_print_cards:'Print cards', btn_back_cards:'‹ Back',
     cal_toggle_title:'View team calendar',
     kpi_presentes_hoy:'Present today', word_presentes:'present', kpi_ausentismo_dia:'Absenteeism today',
     kpi_faltas_injust:'Unjustified absences', kpi_incapacidades:'Active medical leaves',
@@ -1557,7 +1572,7 @@ const I18N = {
     login_placeholder:'비밀번호', login_btn:'로그인',
     hero_title:'출근 관리 — 품질 부서', hero_sub:'품질 (A / B 그룹) · 공장 인원',
     tab_asistencia:'일일 출근', tab_historial:'이력', tab_dashboard:'대시보드',
-    tab_rrhh:'인사', tab_matriz:'기술 매트릭스', tab_plan:'교육 계획', btn_listado:'🖨 품질 인원 명단 인쇄', tab_personal:'Manpower', tab_tarjetas:'디지털 사원증', tab_adn:'품질 DNA',
+    tab_rrhh:'인사', tab_matriz:'기술 매트릭스', tab_plan:'교육 계획', btn_listado:'🖨 품질 인원 명단 인쇄', tab_personal:'Manpower', tab_tarjetas:'프로필', tab_adn:'품질 DNA',
     lbl_fecha:'날짜', lbl_grupo:'그룹', lbl_area:'구역', lbl_desde:'시작일', lbl_hasta:'종료일',
     lbl_empleado:'직원', lbl_estatus:'상태', lbl_buscar:'검색',
     opt_todos:'전체', opt_todas:'전체', opt_grupo_a:'A 그룹', opt_grupo_b:'B 그룹',
@@ -1572,7 +1587,7 @@ const I18N = {
     matriz_legend_title:'작업자 수준:', nivel_a:'해당 분야 전문가', nivel_b:'타인을 가르칠 수 있음',
     nivel_c:'감독 없이 작업 가능', nivel_d:'교육 및 감독 필요',
     ph_nombre:'이름...', cards_hint:'카드를 클릭하면 전체 프로필을 볼 수 있습니다',
-    btn_print_cards:'사원증 인쇄', btn_back_cards:'‹ 사원증으로 돌아가기',
+    btn_print_cards:'사원증 인쇄', btn_back_cards:'‹ 뒤로',
     cal_toggle_title:'팀 캘린더 보기',
     kpi_presentes_hoy:'오늘 출근', word_presentes:'명 출근', kpi_ausentismo_dia:'오늘 결근율',
     kpi_faltas_injust:'무단 결근', kpi_incapacidades:'현재 병가',
@@ -1757,14 +1772,13 @@ function loadPhotos(){
 }
 /* Fotos solo cuando una vista las necesita; al llegar se vuelve a dibujar la vista activa */
 function ensurePhotosFor(panelKey){
-  if(_photosOk || !['asistencia','personal','tarjetas','adn'].includes(panelKey)) return;
+  if(_photosOk || !['asistencia','personal','adn'].includes(panelKey)) return;
   loadPhotos().then(ok=>{
     if(!ok) return;
     const act = document.querySelector('.tab.active'); if(!act || act.dataset.panel!==panelKey) return;
     try{
       if(panelKey==='asistencia'){ drawAreaBlocks(); }
       else if(panelKey==='personal') renderRoster();
-      else if(panelKey==='tarjetas') renderCardGrid();
       else if(panelKey==='adn'){ renderAdnWall(); }
     }catch(e){ console.error(e); }
   });
@@ -2582,7 +2596,9 @@ function renderRoster(){
             ${e.area==='Quality Residents' ? `<select ${roAttr} title="Cliente residente" onchange="updateRosterField('${e.id}','residentClient',this.value)"><option value="">Cliente...</option><option value="MCM" ${residentClientOf(e)==='MCM'?'selected':''}>MCM</option><option value="MOBIS" ${residentClientOf(e)==='MOBIS'?'selected':''}>MOBIS</option></select>` : ''}
             <input type="text" ${roAttr} value="${escapeHtml(e.job||'')}" placeholder="${currentLang==='en'?'Position':(currentLang==='ko'?'직책':'Puesto')}" onchange="updateRosterField('${e.id}','job',this.value)">
             <input type="text" ${roAttr} value="${escapeHtml(e.nota||'')}" placeholder="${currentLang==='en'?'Note':(currentLang==='ko'?'메모':'Nota')}" onchange="updateRosterField('${e.id}','nota',this.value)">
-            ${noMgr ? '' : `<button class="icon-btn" title="${e.active===false?(currentLang==='en'?'Reactivate':(currentLang==='ko'?'재활성화':'Reactivar')):(currentLang==='en'?'Deactivate':(currentLang==='ko'?'비활성화':'Dar de baja'))}" onclick="toggleActive('${e.id}')">${e.active===false?'↺':'✕'}</button>`}
+            ${noMgr ? '' : (e.active===false
+              ? `<span class="rm-btns"><button class="icon-btn" title="${currentLang==='en'?'Reactivate':(currentLang==='ko'?'재활성화':'Reactivar')}" onclick="toggleActive('${e.id}')">↺</button><button class="icon-btn del" title="${currentLang==='en'?'Delete permanently':(currentLang==='ko'?'영구 삭제':'Eliminar definitivamente')}" onclick="deleteEmployeeForever('${e.id}')">✕</button></span>`
+              : `<button class="icon-btn" title="${currentLang==='en'?'Deactivate (click again later to delete)':(currentLang==='ko'?'비활성화':'Dar de baja (un 2.º intento la elimina)')}" onclick="toggleActive('${e.id}')">✕</button>`)}
           </div>
         `).join('')}
       </div>
@@ -2684,6 +2700,17 @@ async function toggleActive(empId){
   if(!emp) return;
   if(!canSeeAreaAttendance(currentUser, emp.area)) return;
   emp.active = emp.active===false ? true : false;
+  await saveRoster();
+  renderRoster();
+  populateAreaFilters();
+}
+async function deleteEmployeeForever(empId){
+  if(guardRosterManage()) return;
+  const emp = roster.find(e=>e.id===empId);
+  if(!emp || emp.active!==false) return;
+  if(!canSeeAreaAttendance(currentUser, emp.area)) return;
+  if(!confirm((currentLang==='en'?'Delete permanently: ':'Eliminar definitivamente a: ')+emp.name+(emp.empNum?' ('+emp.empNum+')':'')+'?\n'+(currentLang==='en'?'This cannot be undone.':'Esta acción no se puede deshacer.'))) return;
+  roster = roster.filter(e=>e.id!==empId);
   await saveRoster();
   renderRoster();
   populateAreaFilters();
@@ -2906,19 +2933,33 @@ async function crPrint(list){
   window.print();
 }
 
+function collarOf(e){ return (e.area==='Dirección' || e.area==='White Collars') ? 'white' : 'blue'; }
+const PF_MAX = 60;
+function profileQuery(){
+  const q = document.getElementById('cardSearch').value.trim().toLowerCase();
+  const areaF = document.getElementById('cardArea').value, collar = document.getElementById('cardCollar').value;
+  const qn = _normNum(q);
+  const list = (!q && !areaF && !collar) ? null : activeRoster().filter(e=>
+    canSeeAreaCard(currentUser, e.area) && areaMatch(e,areaF) && (!collar || collarOf(e)===collar) &&
+    (!q || e.name.toLowerCase().includes(q) || String(e.fullName||'').toLowerCase().includes(q) || (qn && _normNum(e.empNum).indexOf(qn)===0)));
+  return list;
+}
+/* Plataforma de consulta: no dibuja a todos; solo lo que coincide con la búsqueda / filtros */
 function renderCardGrid(){
-  const search = document.getElementById('cardSearch').value.trim().toLowerCase();
-  const areaF = document.getElementById('cardArea').value;
-  const list = activeRoster().filter(e=> (!search || e.name.toLowerCase().includes(search) || String(e.fullName||'').toLowerCase().includes(search)) && areaMatch(e,areaF) && canSeeAreaCard(currentUser, e.area));
   const grid = document.getElementById('cardGrid');
-  if(list.length===0){ grid.innerHTML = `<div class="empty-state">${currentLang==='en'?'No matching team members.':(currentLang==='ko'?'일치하는 인원이 없습니다.':'No hay integrantes que coincidan.')}</div>`; return; }
-  grid.innerHTML = list.map(e=>`
-    <div class="cr-tile">
-      <div class="cr-scene" role="button" tabindex="0" aria-label="Girar tarjeta" onclick="crFlip('${e.id}',this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();crFlip('${e.id}',this)}">
-        <div class="cr-3d"><div class="cr-side f">${crWrap(crFront(e),'front',.4)}</div><div class="cr-side b"></div></div>
-      </div>
-      <button class="btn ghost cr-flip" onclick="showExpediente('${e.id}')">Ver expediente</button>
-    </div>`).join('');
+  const list = profileQuery();
+  if(list===null){ grid.innerHTML = `<div class="pf-hint">Escribe un nombre o No. de empleado, o elige un departamento / tipo (White o Blue Collars) y pulsa <b>Consultar</b>.</div>`; return; }
+  if(list.length===0){ grid.innerHTML = `<div class="pf-hint">${currentLang==='en'?'No matching team members.':'No hay integrantes que coincidan.'}</div>`; return; }
+  const shown = list.slice(0, PF_MAX);
+  grid.innerHTML = `<div style="font-size:12px;color:var(--ink-faint);padding:2px 4px">${list.length} ${currentLang==='en'?'result(s)':'resultado(s)'}${list.length>PF_MAX?' · mostrando los primeros '+PF_MAX+', afina la búsqueda':''}</div>` + shown.map(e=>{
+    const c = collarOf(e);
+    return `<div class="pf-row" onclick="showExpediente('${e.id}','tarjetas')">
+      <div class="pf-ini" style="background:${avatarColor(e.name)}">${escapeHtml(initials(e.name))}</div>
+      <div><div class="pf-name">${escapeHtml(e.fullName||e.name)}<span class="pf-badge ${c}">${c==='white'?'White':'Blue'} Collar</span></div>
+        <div class="pf-sub">No. ${escapeHtml(String(e.empNum||'—'))} · ${escapeHtml(areaLabel(e.area))}${e.job?' · '+escapeHtml(e.job):''}</div></div>
+      <button class="btn ghost" type="button">Ver perfil</button>
+    </div>`;
+  }).join('');
 }
 
 /* ============================================================
@@ -3384,7 +3425,8 @@ async function rosterExportXlsx(){
    ============================================================ */
 let currentExpedienteId = null;
 
-function showExpediente(empId){
+let expedienteFrom = 'tarjetas';
+function showExpediente(empId, from){
   const emp = roster.find(e=>e.id===empId);
   if(emp && !canSeeAreaCard(currentUser, emp.area)){
     alert(t('alert_perm_card') + ' ' + areaLabel(emp.area) + '.');
@@ -3392,7 +3434,9 @@ function showExpediente(empId){
   }
   if(!requireExpedienteAccess()) return false;
   currentExpedienteId = empId;
-  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.panel==='tarjetas'));
+  if(from) expedienteFrom = from;
+  else if(!document.getElementById('panel-expediente').classList.contains('active')){ const act = document.querySelector('.tab.active'); expedienteFrom = (act && act.dataset.panel) || 'tarjetas'; }
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.panel===expedienteFrom));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active', p.id==='panel-expediente'));
   try{ history.replaceState(null,'', location.pathname+'?emp='+qrKeyFor(empId)); }catch(e){}
   renderExpediente(empId);
@@ -3764,7 +3808,7 @@ async function loadRecordsWithExams(empId, noCert){
   const recs = await loadRecords(empId);
   const emp = roster.find(e=>e.id===empId);
   // Registros de examen ya importados que no tienen certificado adjunto: se genera y se guarda
-  const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && (!r.archivoData || (r.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(r.archivoNombre||''))));
+  const faltan = recs.entrenamientos.filter(r=>r.fuente==='examen' && (!r.archivoData || (r.certV!==5 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(r.archivoNombre||''))));
   if(!noCert && faltan.length && emp){
     let n = 0;
     for(const r of faltan){ if(await examAttachCert(r, emp)) n++; }
@@ -3796,17 +3840,38 @@ function examMeta(r){
     hora: d.hora || r.hora || ''
   };
 }
+/* Gage R&R Variables: trae de la nube el estudio completo (mediciones y resultados) por folio */
+async function examEnrichVar(rec, emp){
+  try{
+    if(!rec || rec.curso!=='rr_var' || !rec.folio) return;
+    rec.examData = rec.examData || {};
+    if(rec.examData.estudio) return;
+    const fb = window.__fb; if(!fb || !fb.getDoc || !fb.doc) return;
+    const snap = await fb.getDoc(fb.doc(fb.db, 'msa_gage_rr_variables', String(rec.folio)));
+    if(!snap || !snap.exists()) return;
+    const d = snap.data() || {};
+    let data = []; try{ data = JSON.parse(d.dataJson||'[]'); }catch(e){}
+    if(!Array.isArray(data) || !data.length) return;
+    let j = -1; const m = /-OP(\d)-/.exec(String(rec.examId||rec.examData.id||'')); if(m) j = Number(m[1])-1;
+    const nums = ((d.meta||{}).empNums||[]).map(normEmpNum);
+    if(j<0 && emp) j = nums.indexOf(normEmpNum(emp.empNum));
+    const M = d.meta || {};
+    rec.examData.estudio = { j, data: data.map(r=>r.map(Number)), res: d.resultado || {}, ops: d.operadores || [], notes: d.notes || '',
+      meta: { characteristic:M.characteristic||'', instrument:M.instrument||'', resolution:M.resolution||'', date:M.date||'', author:M.author||'', factor:M.factor||'', operators:M.operators||[], empNums:M.empNums||[] } };
+  }catch(e){ console.warn('No se pudo traer el estudio Gage R&R', e); }
+}
 async function examAttachCert(rec, emp){
   try{
     if(!rec || rec.fuente!=='examen' || !emp) return false;
-    if(rec.archivoData && !(rec.certV!==4 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(rec.archivoNombre||''))) return false;
+    if(rec.archivoData && !(rec.certV!==5 && /^Certificado_(Kappa|GageRR_Var|Examen)_/.test(rec.archivoNombre||''))) return false;
     await ensureLib('jspdf');
-    try{ await loadPhotos(); hydratePhotos(); }catch(e){}
+    await examEnrichVar(rec, emp);
+    try{ await Promise.race([loadPhotos(), new Promise(res=>setTimeout(res,5000))]); hydratePhotos(); }catch(e){}
     if(!window.jspdf || !window.jspdf.jsPDF) return false;
     const url = examCertDataUrl(rec, emp);
     const tipo = rec.curso==='rr_attr' ? 'Kappa' : rec.curso==='rr_var' ? 'GageRR_Var' : 'Examen';
     rec.archivoNombre = `Certificado_${tipo}_${String(emp.empNum||emp.id).replace(/[^\w-]+/g,'')}_${rec.fecha||''}.pdf`;
-    rec.archivoData = url; rec.certV = 4;
+    rec.archivoData = url; rec.certV = 5;
     return true;
   }catch(err){ console.error('No se pudo generar el certificado del examen', err); return false; }
 }
@@ -3822,7 +3887,8 @@ function examCertDataUrl(rec, emp){
   const dict = attr ? (meta.dictamen||(ok?'CERTIFICA':'NO CERTIFICA')) : (ok ? 'PASS' : 'NO PASS');
   const col = dict==='MARGINAL' ? [214,140,0] : ok ? [24,128,56] : [200,40,40];
   const nombre = (emp.fullName||emp.name||'').toString().toUpperCase();
-  const dt = (rec.examData||{}).detalle || null;
+  const est = (rec.examData||{}).estudio || null;
+  const dt = (rec.examData||{}).detalle || (est ? {est:true} : null);
   const txt = (c)=>doc.setTextColor(c[0],c[1],c[2]);
   const fill = (c)=>doc.setFillColor(c[0],c[1],c[2]);
   // ---- Encabezado: logo + banda azul + filete rojo
@@ -3863,7 +3929,7 @@ function examCertDataUrl(rec, emp){
   const items = [
     ['FECHA / HORA', (rec.fecha||'—') + (meta.hora ? '  ' + meta.hora : '')],
     [attr ? 'PROCESO EVALUADO' : 'CURSO', attr ? (meta.area||'—') : (typeof trnCourse==='function' && trnCourse(rec.curso) ? trnCourse(rec.curso).es : (rec.curso||'—'))],
-    [attr ? 'SUPERVISOR' : 'RESPONSABLE', meta.inst||'—'],
+    [attr ? 'SUPERVISOR' : 'RESPONSABLE', meta.inst||((rec.examData||{}).estudio||{}).meta?.author||'—'],
     ['FOLIO', rec.folio||'—'],
   ];
   let y = py+48;
@@ -3911,7 +3977,8 @@ function examCertDataUrl(rec, emp){
     const rx = (re)=>{ const m = re.exec(nt); return m ? m[1].trim() : null; };
     const nv = (v)=> (v===null||v===undefined||v===''||(typeof v==='number'&&!isFinite(v))) ? null : v;
     const pctGRR = nv(d.pctGRR) ?? rx(/Estudio [^:]*: %GR&R ([\d.]+)%/), ndc = nv(d.ndc) ?? rx(/ndc (\d+)/), pctOp = nv(d.pctOp) ?? rx(/individual ([\d.]+)%/);
-    const inst = nv(d.instrumento) ?? rx(/Instrumento (.+?)(?: ·|$)/), carac = nv(d.caracteristica) ?? rx(/Característica (.+?)(?: ·|$)/);
+    const em = (d.estudio||{}).meta || {}, er = (d.estudio||{}).res || {};
+    const inst = nv(d.instrumento) ?? nv(em.instrument) ?? rx(/Instrumento (.+?)(?: ·|$)/), carac = nv(d.caracteristica) ?? nv(em.characteristic) ?? rx(/Característica (.+?)(?: ·|$)/);
     const clase = (v)=> v==null ? '' : (Number(v)<=10 ? 'Aceptable' : Number(v)<=30 ? 'Condicional' : 'No aceptable');
     const ref = [
       ['INSTRUMENTO DE MEDICION', inst||'—'],
@@ -3919,7 +3986,7 @@ function examCertDataUrl(rec, emp){
       ['%GR&R DEL ESTUDIO', pctGRR==null ? '—' : pctGRR+'%  ('+clase(pctGRR)+')'],
       ['ndc (CATEGORIAS DISTINTAS)', ndc==null ? '—' : String(ndc)],
       ['%GR&R INDIVIDUAL DEL OPERADOR', pctOp==null ? '—' : pctOp+'%' + (d.dictamen ? '  ('+d.dictamen+')' : '')],
-      ['RESOLUCION / ESTUDIO', (nv(d.resolucion) ? d.resolucion+'  ·  ' : '') + (rec.folio||'—')],
+      ['RESOLUCION / FACTOR K', (nv(d.resolucion)||nv(em.resolution) ? (d.resolucion||em.resolution) : '—') + '  ·  K = ' + (nv(er.K)||nv(em.factor)||'—')],
     ];
     secTitle('DATOS DE REFERENCIA DEL ESTUDIO');
     ref.forEach((it,i)=>{
@@ -3952,17 +4019,69 @@ function examCertDataUrl(rec, emp){
   doc.text('Certificado generado automaticamente a partir del resultado registrado del examen' + (rec.examId?(' (ID '+rec.examId+')'):'') + '. ' + (dt ? 'El detalle de las decisiones del operador esta en las paginas siguientes.' : 'Este registro se capturo sin el detalle de decisiones; la tabla pieza por pieza esta en el reporte original del examen.'), M, 280, {maxWidth:W-2*M});
   fill(NAVY); doc.rect(0,H-10,W,10,'F'); fill(RED); doc.rect(0,H-10,W,1.2,'F');
   doc.setFont('helvetica','bold'); doc.setFontSize(8); txt([255,255,255]); doc.text('HYUNDAI POLYTECH MEXICO',M,H-3.6);
-  doc.setFont('helvetica','normal'); doc.text('Departamento de Calidad · Ramos Arizpe, Coahuila · Plantilla v4',W-M,H-3.6,{align:'right'});
+  doc.setFont('helvetica','normal'); doc.text('Departamento de Calidad · Ramos Arizpe, Coahuila · Plantilla v5',W-M,H-3.6,{align:'right'});
   // ---- Página(s) de detalle: decisiones del operador
   if(dt){
+    const M2 = M; let secT2 = null;
     const footer = ()=>{ fill(NAVY); doc.rect(0,H-10,W,10,'F'); fill(RED); doc.rect(0,H-10,W,1.2,'F');
       doc.setFont('helvetica','bold'); doc.setFontSize(8); txt([255,255,255]); doc.text('HYUNDAI POLYTECH MEXICO',M,H-3.6);
       doc.setFont('helvetica','normal'); doc.text(nombre.slice(0,34)+' · '+(rec.folio||''),W-M,H-3.6,{align:'right'}); };
     const newPage = (t)=>{ doc.addPage(); fill(NAVY); doc.rect(0,0,W,18,'F'); fill(RED); doc.rect(0,18,W,1.8,'F'); doc.rect(0,0,4,18,'F');
       doc.setFont('helvetica','bold'); doc.setFontSize(12); txt([255,255,255]); doc.text(t,M,11.5);
       doc.setFont('helvetica','normal'); doc.setFontSize(8); txt([200,214,232]); doc.text('No. '+String(emp.empNum||'—')+' · '+(rec.fecha||''),W-M,11.5,{align:'right'}); footer(); return 28; };
-    let yy = newPage('DECISIONES DEL OPERADOR · ' + titulo);
+    let yy = newPage(rrv ? 'DATOS DE DECISION · GAGE R&R VARIABLES' : attr ? 'DATOS DE DECISION · ESTUDIO KAPPA' : 'DECISIONES DEL OPERADOR · EXAMEN');
     const cell = (t,x,w,yb,al)=>doc.text(String(t),al==='c'?x+w/2:x+2,yb,al==='c'?{align:'center'}:undefined);
+    if(rrv && est && Array.isArray(est.data) && est.data.length){
+      const D = est.data.map(row=>[...row].map(Number)), R = est.res || {}, EM = est.meta || {};
+      const n = D.length, num = (v)=> (typeof v==='number' && isFinite(v));
+      const f = (v,d)=> num(v) ? v.toFixed(d) : '—';
+      const sGRR = Number(R.sigmaGRR), sPV = Number(R.sigmaPV), sTV = Math.sqrt(sGRR*sGRR + sPV*sPV);
+      // A. Componentes de variación
+      secT2 = (t)=>{ fill(RED); doc.rect(M2,yy-3.6,2.2,4.8,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); txt(NAVY); doc.text(t,M2+5,yy); yy += 6; };
+      secT2('A. COMPONENTES DE VARIACION (ANOVA)');
+      const rowsA = [['Repetibilidad (equipo, EV)',R.sigmaEV],['Reproducibilidad (operador, AV)',R.sigmaRepro],['Gage R&R (GRR)',R.sigmaGRR],['Variacion entre piezas (PV)',R.sigmaPV],['Variacion total (TV)',sTV]];
+      const wA=[78,34,34,34]; let x=M;
+      fill(NAVY); doc.rect(M,yy-5,W-2*M,7,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(8); txt([255,255,255]);
+      x=M; ['FUENTE','SIGMA','% VAR. ESTUDIO','% CONTRIBUCION'].forEach((h,i)=>{ cell(h,x,wA[i],yy-0.3,i?'c':''); x+=wA[i]; }); yy+=5.5;
+      rowsA.forEach((r,i)=>{ if(i%2===0){ fill(LIGHT); doc.rect(M,yy-4,W-2*M,6.4,'F'); }
+        const sg=Number(r[1]), pv = sTV>0 ? 100*sg/sTV : null, pc = sTV>0 ? 100*sg*sg/(sTV*sTV) : null;
+        doc.setFont('helvetica', i===2?'bold':'normal'); doc.setFontSize(8.5); txt(NAVY); x=M;
+        cell(r[0],x,wA[0],yy); x+=wA[0]; cell(f(sg,5),x,wA[1],yy,'c'); x+=wA[1]; cell(pv==null?'—':pv.toFixed(1)+' %',x,wA[2],yy,'c'); x+=wA[2]; cell(pc==null?'—':pc.toFixed(1)+' %',x,wA[3],yy,'c'); yy+=6.4; });
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); txt(GRAY);
+      doc.text('Estudio '+n+' piezas x 3 operadores x 3 repeticiones · K = '+(R.K||EM.factor||'—')+' · p interaccion = '+(R.pInteraccion!=null?Number(R.pInteraccion).toFixed(4):'—')+(R.interaccionAgrupada?' (agrupada)':'')+' · Realizo: '+(EM.author||'—')+' · Fecha: '+(EM.date||rec.fecha||'—'),M,yy+1);
+      yy+=5; if(R.decision){ doc.setFont('helvetica','bold'); txt(NAVY); doc.text(doc.splitTextToSize('Decision del estudio: '+R.decision,W-2*M).slice(0,2),M,yy+1.5); yy+=8; } else yy+=2;
+      // B. Evaluación por operador
+      yy+=3; secT2('B. EVALUACION POR OPERADOR');
+      const wB=[40,20,20,24,24,22,30]; x=M;
+      fill(NAVY); doc.rect(M,yy-5,W-2*M,7,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(7.5); txt([255,255,255]);
+      x=M; ['OPERADOR','No. EMP','R PROM.','SIGMA REP.','SESGO','%GRR IND.','DICTAMEN'].forEach((h,i)=>{ cell(h,x,wB[i],yy-0.3,i?'c':''); x+=wB[i]; }); yy+=5.5;
+      const grand = D.flat().reduce((a,b)=>a+b,0)/(D.length*9);
+      [0,1,2].forEach(j=>{
+        const rg = D.map(row=>{ const v=[row[j*3],row[j*3+1],row[j*3+2]]; return Math.max(...v)-Math.min(...v); }), Rb = rg.reduce((a,b)=>a+b,0)/n, sig = Rb/1.693;
+        const om = D.reduce((a,row)=>a+row[j*3]+row[j*3+1]+row[j*3+2],0)/(n*3), bias = om-grand, pct = sTV>0 ? 100*Math.sqrt(sig*sig+bias*bias)/sTV : null;
+        const dic = pct==null ? 'No evaluable' : pct<=10 ? 'Aceptable' : pct<=30 ? 'Condicional' : 'No aceptable';
+        const me = (est.j===j);
+        if(me){ fill([253,236,238]); doc.rect(M,yy-4,W-2*M,6.4,'F'); fill(RED); doc.rect(M,yy-4,1.4,6.4,'F'); }
+        doc.setFont('helvetica', me?'bold':'normal'); doc.setFontSize(8); txt(NAVY); x=M;
+        cell(String((EM.operators||[])[j]||('Operador '+(j+1))).slice(0,22),x,wB[0],yy); x+=wB[0];
+        cell(String((EM.empNums||[])[j]||'—'),x,wB[1],yy,'c'); x+=wB[1]; cell(f(Rb,4),x,wB[2],yy,'c'); x+=wB[2]; cell(f(sig,5),x,wB[3],yy,'c'); x+=wB[3]; cell(f(bias,5),x,wB[4],yy,'c'); x+=wB[4];
+        cell(pct==null?'—':pct.toFixed(1)+' %',x,wB[5],yy,'c'); x+=wB[5]; cell(dic,x,wB[6],yy,'c'); yy+=6.4;
+      });
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); txt(GRAY); doc.text(doc.splitTextToSize('Fila resaltada = operador de este certificado.  Sigma rep. = R prom. / 1.693 · %GRR ind. = raiz(sigma^2 + sesgo^2) / sigma total · Aceptable <= 10% · Condicional 10-30%.',W-2*M),M,yy+1.5); yy+=11;
+      // C. Mediciones
+      secT2('C. MEDICIONES CAPTURADAS (90)');
+      const wC=[17].concat(Array(9).fill((W-2*M-17)/9)); x=M;
+      fill(NAVY); doc.rect(M,yy-5,W-2*M,12,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(7); txt([255,255,255]);
+      [0,1,2].forEach(j=>{ const gx = M+17+j*3*wC[1]; doc.text(String((EM.operators||[])[j]||('Operador '+(j+1))).slice(0,26).toUpperCase(),gx+1.5*wC[1],yy-0.8,{align:'center'}); });
+      x=M; cell('PIEZA',x,wC[0],yy+4.2,'c'); x+=wC[0]; for(let k=0;k<9;k++){ cell('M'+(k%3+1),x,wC[1],yy+4.2,'c'); x+=wC[1]; } yy+=9.5;
+      D.forEach((row,i)=>{
+        if(i%2===0){ fill(LIGHT); doc.rect(M,yy-4,W-2*M,6.2,'F'); }
+        if(est.j>=0){ fill([253,236,238]); doc.rect(M+17+est.j*3*wC[1],yy-4,3*wC[1],6.2,'F'); }
+        doc.setFont('helvetica','normal'); doc.setFontSize(8); txt(NAVY); x=M; cell(i+1,x,wC[0],yy,'c'); x+=wC[0];
+        row.forEach((v,k)=>{ cell(num(v)?String(Number(v.toFixed(4))):'—',x,wC[1],yy,'c'); x+=wC[1]; }); yy+=6.2;
+      });
+      yy+=2; doc.setFontSize(7.5); txt(GRAY); doc.text('Datos tomados del estudio '+(rec.folio||'')+' guardado en el sistema (coleccion msa_gage_rr_variables). Columnas resaltadas = operador del certificado.',M,yy);
+    } else
     if(attr && Array.isArray(dt.piezas)){
       const cols=[['#',8],['Pieza',24],['Criterio',44],['Estandar',24],['Ronda 1',24],['Ronda 2',24],['Ronda 3',24],['Aciertos',8]];
       const widths=[10,24,40,22,22,22,22,18]; let x=M;
@@ -3981,6 +4100,19 @@ function examCertDataUrl(rec, emp){
       });
       yy+=3; doc.setFont('helvetica','normal'); doc.setFontSize(8); txt(GRAY);
       doc.text('Verde = coincide con el estandar · Rojo = decision distinta al estandar.  Aciertos totales: '+okc+'/'+tot+'.',M,yy);
+      // Indicadores de decision (referencia para auditoria)
+      yy += 9; fill(RED); doc.rect(M,yy-3.6,2.2,4.8,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); txt(NAVY); doc.text('INDICADORES DE DECISION',M+5,yy); yy += 6;
+      let ngT=0, ngMiss=0, okT=0, okFa=0, cons=0, nP=0;
+      dt.piezas.forEach(p=>{ const rr=p.r.filter(Boolean); if(!rr.length) return; nP++; if(rr.every(v=>v===rr[0])) cons++;
+        rr.forEach(v=>{ if(p.std==='NG'){ ngT++; if(v!=='NG') ngMiss++; } else { okT++; if(v==='NG') okFa++; } }); });
+      const pc = (a,b)=> b ? (100*a/b).toFixed(1)+' %  ('+a+'/'+b+')' : '—';
+      const inds = [['EFECTIVIDAD (aciertos vs estandar)', pc(okc,tot)], ['REPETIBILIDAD (3 rondas iguales)', pc(cons,nP)], ['TASA DE OMISION (NG juzgada OK)', pc(ngMiss,ngT)], ['TASA DE FALSA ALARMA (OK juzgada NG)', pc(okFa,okT)]];
+      inds.forEach((it,i)=>{ const x = M+(i%2)*(cw+6), y2 = yy+Math.floor(i/2)*15;
+        fill(LIGHT); doc.setDrawColor(...LINE); doc.roundedRect(x,y2,cw,12.5,2,2,'FD'); fill(NAVY); doc.rect(x,y2+2,1.4,8.5,'F');
+        doc.setFont('helvetica','bold'); doc.setFontSize(7); txt(GRAY); doc.text(it[0],x+5,y2+4.8); doc.setFontSize(9.5); txt(NAVY); doc.text(it[1],x+5,y2+9.8); });
+      yy += 30;
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.5); txt(GRAY);
+      doc.text(doc.splitTextToSize('Criterio de decision: CERTIFICA Kappa >= 65% · MARGINAL 55-64% · NO CERTIFICA < 55% (MSA 4a Ed., criterios internos HPM). El estandar de cada pieza es la clasificacion de referencia (OK / NG) del estudio.',W-2*M),M,yy);
     } else if(rrv && Array.isArray(dt.med)){
       const widths=[24,38,38,38,42]; const hd=['PIEZA','MEDICION 1','MEDICION 2','MEDICION 3','PROMEDIO / RANGO'];
       fill(NAVY); doc.rect(M,yy-5.5,W-2*M,8,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(8); txt([255,255,255]);
@@ -4100,7 +4232,7 @@ async function renderExpediente(empId){
   const content = document.getElementById('expedienteContent');
   if(!emp){ content.innerHTML = `<div class="empty-state">${currentLang==='en'?'Employee not found or deactivated.':(currentLang==='ko'?'직원을 찾을 수 없거나 비활성화되었습니다.':'Empleado no encontrado o dado de baja.')}</div>`; return; }
   await syncExamResults(true);   // trae resultados nuevos del examen antes de mostrar la tarjeta
-  try{ await loadPhotos(); }catch(e){}
+  loadPhotos().then(ok=>{ if(!ok) return; const put=()=>{ if(currentExpedienteId!==empId) return true; const ph=document.querySelector('.exp-photo'); if(ph && emp.photo){ ph.style.background='transparent'; ph.innerHTML=photoInner(emp); return true; } return !!ph && !emp.photo; }; [0,800,2000,4000].forEach(ms=>setTimeout(put,ms)); });
   if(!document.getElementById('expedienteContent')) return;
   const recs = await loadRecordsWithExams(empId);
   const isGP12 = emp.area === 'GP12';
@@ -6200,15 +6332,19 @@ async function startApp(){
   document.getElementById('matrizPos').addEventListener('change', renderMatrizHabilidad);
   document.getElementById('matrizEst').addEventListener('change', renderMatrizHabilidad);
 
-  document.getElementById('cardSearch').addEventListener('input', debounce(renderCardGrid, 200));
+  document.getElementById('cardSearch').addEventListener('input', debounce(renderCardGrid, 250));
+  document.getElementById('cardSearch').addEventListener('keydown', ev=>{ if(ev.key==='Enter') renderCardGrid(); });
   document.getElementById('cardArea').addEventListener('change', renderCardGrid);
-  document.getElementById('printCards').addEventListener('click', ()=>{
-    const sc = document.getElementById('cardSearch').value.trim().toLowerCase();
-    const af = document.getElementById('cardArea').value;
-    crPrint(activeRoster().filter(e=> (!sc || e.name.toLowerCase().includes(sc) || String(e.fullName||'').toLowerCase().includes(sc)) && areaMatch(e,af) && canSeeAreaCard(currentUser, e.area)));
+  document.getElementById('cardCollar').addEventListener('change', renderCardGrid);
+  document.getElementById('cardGo').addEventListener('click', renderCardGrid);
+  document.getElementById('printCards').addEventListener('click', async ()=>{
+    const list = profileQuery();
+    if(!list || !list.length){ alert('Primero consulta a las personas cuyas tarjetas quieres imprimir.'); return; }
+    try{ await loadPhotos(); }catch(e){}
+    crPrint(list);
   });
   initRrhh();
-  document.getElementById('backToCards').addEventListener('click', ()=>switchTab('tarjetas'));
+  document.getElementById('backToCards').addEventListener('click', ()=>switchTab(expedienteFrom||'tarjetas'));
 
   document.querySelectorAll('.tab').forEach(t=> t.addEventListener('click', ()=>switchTab(t.dataset.panel)));
 
@@ -6216,7 +6352,7 @@ async function startApp(){
   const empParam = params.get('emp');
   const empFound = findEmpByParam(empParam);
   if(empFound){
-    if(!showExpediente(empFound.id)){
+    if(!showExpediente(empFound.id,'tarjetas')){
       await renderAsistenciaView();
     }
   } else if(!isDepto(currentUser) && document.querySelector('.tab[data-panel="matriz"]')){
