@@ -4227,6 +4227,56 @@ function fileLink(r){
   return r.archivoData ? `<a href="${r.archivoData}" download="${escapeHtml(r.archivoNombre||'archivo')}" target="_blank">📎 ${escapeHtml(r.archivoNombre||'')}</a>` : '—';
 }
 
+
+/* Kappa de registros viejos (sin detalle): carga el CSV que exporta el examen de Atributos y regenera el certificado */
+function csvRows(text){
+  const rows=[]; let row=[], cur='', q=false;
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){ row.push(cur); cur=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&text[i+1]==='\n') i++; row.push(cur); rows.push(row); row=[]; cur=''; }
+    else cur+=c;
+  }
+  if(cur!==''||row.length){ row.push(cur); rows.push(row); }
+  return rows;
+}
+function attrDetailImport(empId, recId){
+  if(guardReadOnly()) return;
+  const inp=document.createElement('input'); inp.type='file'; inp.accept='.csv,text/csv';
+  inp.onchange=async ()=>{
+    const f=inp.files&&inp.files[0]; if(!f) return;
+    try{
+      const rows=csvRows((await f.text()).replace(/^﻿/,''));
+      const hi=rows.findIndex(r=>r[0]==='Pieza'&&/^Est/i.test(r[2]||''));
+      if(hi<0) return alert('El archivo no tiene el formato del CSV de Gage R&R de Atributos (columnas Pieza, Criterio, Estándar…).');
+      const head=rows[hi];
+      const recs=await loadRecords(empId);
+      const rec=recs.entrenamientos.find(x=>x.id===recId); if(!rec) return alert('No se encontró el registro.');
+      const emp=roster.find(e=>e.id===empId);
+      const nm=v=>String(v||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim();
+      const want=nm((rec.examData||{}).name||(emp&&(emp.fullName||emp.name))||'');
+      const ops=[]; for(let c=3;c+2<head.length;c+=3){ const m=/^(.*) R1$/.exec(head[c]||''); if(!m) break; ops.push({name:m[1],col:c}); }
+      if(!ops.length) return alert('No se encontraron columnas de operadores (… R1, R2, R3).');
+      let op=ops.find(o=>nm(o.name)===want)||ops.find(o=>want&&(want.includes(nm(o.name))||nm(o.name).includes(want)));
+      if(!op){ const k=prompt('No pude identificar al operador. Escribe el número de su columna:\n'+ops.map((o,i)=>(i+1)+') '+o.name).join('\n')); op=ops[Number(k)-1]; if(!op) return; }
+      const piezas=[]; for(let i=hi+1;i<rows.length;i++){ const r=rows[i]; if(!r[0]||!r[2]) break; piezas.push({p:r[0],c:r[1]||'',std:r[2],r:[r[op.col]||'',r[op.col+1]||'',r[op.col+2]||'']}); }
+      if(!piezas.length) return alert('El CSV no trae piezas.');
+      const ok=piezas.reduce((a,p)=>a+p.r.filter(x=>x===p.std).length,0), tot=piezas.length*3;
+      const d=rec.examData||{};
+      if(d.correctas!=null && d.total!=null && (ok!==d.correctas || tot!==d.total)){
+        if(!confirm(`Ojo: el CSV da ${ok}/${tot} aciertos para ${op.name}, pero el resultado registrado fue ${d.correctas}/${d.total}. Puede ser otro estudio u otro operador.\n\n¿Cargarlo de todos modos?`)) return;
+      }
+      rec.examData=Object.assign({},d,{detalle:{piezas}});
+      rec.certV=0;
+      await examAttachCert(rec, emp);
+      await saveRecords(empId, recs);
+      alert(`Detalle cargado (${piezas.length} piezas, ${ok}/${tot} aciertos). El certificado se regeneró con los datos de decisión.`);
+      renderExpediente(empId);
+    }catch(e){ console.error(e); alert('No se pudo leer el archivo: '+e.message); }
+  };
+  inp.click();
+}
 async function renderExpediente(empId){
   const emp = roster.find(e=>e.id===empId);
   const content = document.getElementById('expedienteContent');
@@ -4429,7 +4479,7 @@ async function renderExpediente(empId){
             <td style="font-family:'IBM Plex Mono'">${escapeHtml(r.folio||'—')}${trnByLine(r)}</td>
             ${trnGrado?`<td style="font-family:'IBM Plex Mono'">${(r.grado!==undefined&&r.grado!=='')?escapeHtml(String(r.grado)):'—'}</td>
             <td>${r.resultado?`<span class="status-pill ${r.resultado==='Pass'?'presente':'falta_i'}">${escapeHtml(r.resultado)}</span>`:'—'}</td>`:''}
-            <td>${fileLink(r)}</td>
+            <td>${fileLink(r)}${(!ro && !r._pendiente && sec==='entrenamientos' && r.curso==='rr_attr' && r.fuente==='examen' && canEditEmp(emp) && !((r.examData||{}).detalle))?`<div><button class="btn small ghost" style="margin-top:4px" onclick="attrDetailImport('${empId}','${r.id}')">＋ Cargar detalle del estudio (CSV)</button></div>`:''}</td>
             <td style="white-space:nowrap">${(ro || r._pendiente)?'':`${(sec==='entrenamientos' && canEditEmp(emp))?`<button class="icon-btn" onclick="startEditTrn('${empId}','${r.id}')" title="${tr('btn_edit')}">✎</button>`:''}<button class="icon-btn" onclick="deleteRecord('${empId}','${sec}','${r.id}')" title="${t('btn_eliminar_title')}">✕</button>`}</td></tr>`).join('')}
         </tbody>
       </table>
