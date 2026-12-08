@@ -403,7 +403,7 @@ body{
 <!-- Envío de resultados al sistema de Calidad (Firebase hpm-calidad, mismo proyecto que index.html) -->
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-  import { getFirestore, doc, setDoc, arrayUnion } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+  import { getFirestore, doc, getDoc, setDoc, arrayUnion, collection, getDocs, query, orderBy, limit } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
   const firebaseConfig = {
     apiKey: "AIzaSyAdEHVcfHgbGuXUetaGTHTUrANanVizeh4",
     authDomain: "hpm-calidad.firebaseapp.com",
@@ -412,7 +412,7 @@ body{
     messagingSenderId: "323722487294",
     appId: "1:323722487294:web:46b3bdc363018c05870caf"
   };
-  try{ window.__fbExam = { db:getFirestore(initializeApp(firebaseConfig)), doc, setDoc, arrayUnion }; }
+  try{ window.__fbExam = { db:getFirestore(initializeApp(firebaseConfig)), doc, getDoc, setDoc, arrayUnion, collection, getDocs, query, orderBy, limit }; }
   catch(e){ console.error('Firebase no disponible', e); }
   window.dispatchEvent(new Event('fbexam-ready'));
 </script>
@@ -422,6 +422,15 @@ body{
 .sync-box.ok{border-color:#9fd8b8;background:#ecf8f1;color:#1E6B45;}
 .sync-box.warn{border-color:#f0c36d;background:#fff8e6;color:#7A5300;}
 .cert-num{font-size:11px;color:var(--t2);margin-top:2px;}
+.hist-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin:12px 0;}
+.hist-bar .fg{flex:1;min-width:220px;margin:0;}
+.hist-wrap{overflow-x:auto;border:1px solid var(--bd);border-radius:8px;}
+.hist-tbl{width:100%;border-collapse:collapse;font-size:12px;}
+.hist-tbl th{background:var(--sf2);padding:8px 8px;text-align:left;font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--t2);border-bottom:1.5px solid var(--bd);white-space:nowrap;}
+.hist-tbl td{padding:7px 8px;border-bottom:1px solid var(--bd);vertical-align:top;}
+.hist-tbl .hbadge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;white-space:nowrap;}
+.hbadge.ok{background:#e2f4e8;color:#1c7a3a}.hbadge.wn{background:#fff0d1;color:#9a6200}.hbadge.ng{background:#fde4e4;color:#b42323}
+.hist-empty{padding:18px;text-align:center;color:var(--t2);font-size:12.5px;}
 </style>
 </head>
 <body>
@@ -478,6 +487,21 @@ body{
         </div>
       </div>
       <button class="btn-primary" onclick="startStudy()">▶ INICIAR ESTUDIO</button>
+      <button class="btn-act btn-blue no-print" style="margin-top:10px;width:100%;" onclick="openHistory()">🔎 CONSULTAR ESTUDIOS REALIZADOS</button>
+    </div>
+  </div>
+
+  <!-- ══ HISTORIAL (Firebase) ══ -->
+  <div id="s-history" class="scr">
+    <div class="card fade">
+      <div class="ctitle">🔎 Estudios realizados · Gage R&amp;R de Atributos</div>
+      <div style="font-size:11.5px;color:var(--t2);line-height:1.6;">Estudios guardados en Firebase (proyecto hpm-calidad, colección <code>msa_gage_rr_atributos</code>). Se registran automáticamente al terminar cada estudio. Los estudios anteriores a esta versión no guardaron el detalle y no aparecen aquí.</div>
+      <div class="hist-bar no-print">
+        <div class="fg"><label>Buscar por proceso, operador, No. de empleado, supervisor o folio</label><input id="hist-q" type="text" maxlength="100" placeholder="Ej. Autoblow, 2272, LAURA" oninput="renderHistory()"></div>
+        <button class="btn-act btn-blue" onclick="loadHistory()">↻ Actualizar</button>
+        <button class="btn-act btn-amber" onclick="showScr('s-setup')">‹ Volver</button>
+      </div>
+      <div class="hist-wrap"><table class="hist-tbl"><thead><tr><th>Folio</th><th>Fecha</th><th>Proceso</th><th>Operadores</th><th>Resultado (κ vs estándar)</th><th>Supervisor</th><th></th></tr></thead><tbody id="hist-body"><tr><td colspan="7" class="hist-empty">Conectando a la nube…</td></tr></tbody></table></div>
     </div>
   </div>
 
@@ -632,6 +656,7 @@ body{
       <div class="actrow no-print" style="margin-top:16px;">
         <button class="btn-act btn-blue" onclick="exportCSV()">⬇ CSV</button>
         <button class="btn-act btn-blue" onclick="window.print()">🖨 Imprimir</button>
+        <button class="btn-act btn-blue" onclick="openHistory()">🔎 Estudios realizados</button>
         <button class="btn-act btn-amber" onclick="restart()">↺ Nuevo Estudio</button>
       </div>
     </div>
@@ -1391,6 +1416,87 @@ async function rrFlushPending(){
     return true;
   }catch(e){ console.error('Envío de Gage R&R falló', e); return false; }
 }
+
+// ══════════════════════════════════════════════
+// ESTUDIOS EN LA NUBE (guardar al terminar · consultar después)
+// ══════════════════════════════════════════════
+const ST_COL = 'msa_gage_rr_atributos';
+const ST_PENDING_KEY = 'hpm_rr_attr_study_pending';
+let histCache = [];
+function stLoadPending(){ try{ return JSON.parse(localStorage.getItem(ST_PENDING_KEY)||'[]'); }catch(e){ return []; } }
+function stSavePending(a){ try{ localStorage.setItem(ST_PENDING_KEY, JSON.stringify(a)); }catch(e){} }
+async function stFlush(){
+  const list=stLoadPending(); if(!list.length) return true;
+  const fb=window.__fbExam; if(!fb||!fb.setDoc) return false;
+  let ok=true;
+  for(const d of list){
+    try{ await fb.setDoc(fb.doc(fb.db,ST_COL,d.studyId), d, {merge:true}); stSavePending(stLoadPending().filter(x=>x.studyId!==d.studyId)); }
+    catch(e){ console.error('No se pudo guardar el estudio en la nube', e); ok=false; }
+  }
+  return ok;
+}
+function rrSaveStudy(items){
+  try{
+    const first=items[0]||{};
+    const doc_={
+      app:'GRR-Atributos', version:1, studyId:S.studyId, process:S.process, turno:S.date, sup:S.sup,
+      fecha:first.fecha||'', hora:first.hora||'',
+      operators:S.operators.slice(), opNums:S.opNums.slice(),
+      pieces:S.pieces.map(p=>({pieza:p.pieza, criterio:p.criterio||'', condicion:p.condicion, area:p.area||S.process})),
+      answersJson:JSON.stringify(S.answers),
+      resultado:items.map(it=>({name:it.name, emp:it.emp, kappa:it.kappa, efectividad:it.efectividad, correctas:it.correctas, total:it.total, kRep:it.kRep, kRepro:it.kRepro, dictamen:it.dictamen, passed:it.passed})),
+      savedAt:Date.now()
+    };
+    const p=stLoadPending().filter(x=>x.studyId!==doc_.studyId); p.push(doc_); stSavePending(p);
+    stFlush();
+  }catch(e){ console.error(e); }
+}
+window.addEventListener('fbexam-ready', ()=>stFlush());
+window.addEventListener('online', ()=>stFlush());
+
+function openHistory(){ showScr('s-history'); loadHistory(); }
+async function loadHistory(){
+  const body=document.getElementById('hist-body');
+  const msg=t=>{ body.innerHTML=`<tr><td colspan="7" class="hist-empty">${t}</td></tr>`; };
+  const fb=window.__fbExam;
+  if(!fb||!fb.getDocs){ msg('Sin conexión a Firebase. Revisa tu internet y presiona Actualizar.'); return; }
+  msg('Cargando estudios…');
+  try{
+    await stFlush();
+    const snap=await fb.getDocs(fb.query(fb.collection(fb.db,ST_COL), fb.orderBy('savedAt','desc'), fb.limit(200)));
+    histCache=snap.docs.map(d=>d.data());
+    renderHistory();
+  }catch(e){
+    console.error(e);
+    msg(e&&e.code==='permission-denied' ? 'Firestore rechazó la consulta. Agrega la colección msa_gage_rr_atributos a las reglas de Firebase.' : 'No se pudo consultar la nube: '+((e&&e.message)||e));
+  }
+}
+function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function renderHistory(){
+  const q=(document.getElementById('hist-q').value||'').trim().toLowerCase();
+  const body=document.getElementById('hist-body');
+  const rows=histCache.filter(d=>!q||[d.studyId,d.process,d.sup,d.turno,d.fecha,...(d.operators||[]),...(d.opNums||[])].join(' ').toLowerCase().includes(q));
+  if(!rows.length){ body.innerHTML=`<tr><td colspan="7" class="hist-empty">${histCache.length?'Sin coincidencias.':'Aún no hay estudios guardados en la nube.'}</td></tr>`; return; }
+  body.innerHTML=rows.map(d=>{
+    const ops=(d.resultado||[]).map(r=>{
+      const cls=r.dictamen==='CERTIFICA'?'ok':r.dictamen==='MARGINAL'?'wn':'ng';
+      return `<div style="margin:2px 0;">${esc(r.name)} <span style="color:var(--t3)">(${esc(r.emp)})</span> <span class="hbadge ${cls}">${r.kappa==null?'N/A':r.kappa+'%'} · ${esc(r.dictamen)}</span></div>`;
+    }).join('');
+    return `<tr><td style="font-family:monospace;font-size:11px;">${esc(d.studyId)}</td><td>${esc(d.fecha)}<div style="color:var(--t3);font-size:10.5px;">${esc(d.turno)}</div></td><td>${esc(d.process)}</td><td colspan="2">${ops}</td><td>${esc(d.sup)}</td><td><button class="btn-act btn-blue" onclick="openStudy('${esc(d.studyId)}')">Abrir</button></td></tr>`;
+  }).join('');
+}
+function openStudy(id){
+  const d=histCache.find(x=>x.studyId===id); if(!d) return;
+  try{
+    const pool=(PIECE_DB[d.process]||[]);
+    S.process=d.process; S.operators=d.operators.slice(); S.opNums=(d.opNums||['','','']).slice(); S.date=d.turno||''; S.sup=d.sup||''; S.studyId=d.studyId; S.synced=true;
+    S.pieces=(d.pieces||[]).map(p=>pool.find(x=>x.pieza===p.pieza)||p);
+    S.answers=JSON.parse(d.answersJson);
+    S.opIdx=0; S.round=0; S.pieceIdx=0;
+    buildResults();
+    toast('Estudio '+d.studyId+' abierto (solo consulta).','tok');
+  }catch(e){ console.error(e); toast('No se pudo abrir el estudio: '+e.message,'tng'); }
+}
 async function queueRRResults(opStats, repro){
   const d=new Date(), p=n=>String(n).padStart(2,'0');
   const fecha=`${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`, hora=`${p(d.getHours())}:${p(d.getMinutes())}`;
@@ -1407,6 +1513,7 @@ async function queueRRResults(opStats, repro){
       detalle: { piezas: S.pieces.map((p,pi)=>({ p:p.pieza, c:p.criterio||'', std:p.condicion, r:[0,1,2].map(r=>S.answers[i][r][pi]||'') })) }
     };
   });
+  rrSaveStudy(items);
   const pend=rrLoadPending(); pend.push(...items); rrSavePending(pend);
   rrSetSync('wait');
   rrSetSync(await rrFlushPending() ? 'ok' : 'fail', items.length);
