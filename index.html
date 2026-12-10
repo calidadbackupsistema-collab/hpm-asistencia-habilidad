@@ -1877,6 +1877,47 @@ async function mergePlantSeed(){
     await storageSet('roster:plantSeed', '1', true);
   }catch(e){ console.error('plant seed failed', e); }
 }
+/* Lista oficial de Calidad (RH/Calidad, 10-dic-2026): [No. empleado, nombre completo, área o puesto] */
+const QUALITY_OFFICIAL = [["261","RODRIGUEZ ARREDONDO JESSICA SARAHI","Lab Technicians"],["290","LOPEZ ARREDONDO CARMEN ADRIANA","GP12"],["336","MONTELONGO MORALES MA ROSA","GP12"],["414","FLORES HERNANDEZ BEATRIZ DEL ROSARIO","GP12"],["501","SANTOS CASTILLEJOS JOSE LUIS","GP12"],["590","MARTINEZ GRANADOS DIANA MARIA","Quality Auditors"],["901","LUNA JIMENEZ JUANA","GP12"],["1226","VAZQUEZ DIAZ LUIS GABRIEL","Quality Auditors"],["1631","ANTONIO DEL ANGEL MARISOL","GP12"],["2202","VILLEGAS MOLINA ROCIO YAMILETH","Quality Auditors"],["2263","DOMINGUEZ VAZQUEZ YURIDIA MAGDAI","GP12"],["2272","SANCHEZ MONTIEL LUCIA NANGELL","Lab Technicians"],["2276","RODRIGUEZ GALVAN DIANA CECILIA","Quality Auditors"],["2635","MENDEZ MARTINEZ CARLOS","Lab Technicians"],["2878","MARTINEZ CORTES ANA DEYANIRA","GP12"],["2993","PINALES CORDOVA CRISTIAN EDUARDO","Quality Residents"],["3045","LLANAS GONZALEZ GUADALUPE DARIA","GP12"],["3054","CHAVARRIA ORTIZ OSCAR","GP12"],["3055","SIMENTAL SAENZ KAREN DENISSE","GP12"],["3072","DOMINGUEZ MENDEZ HIGINIA MARGARITA","GP12"],["3079","GORDILLO MARIN MARBELLA CAROLINA","GP12"],["3102","PEREZ PEREZ ROSA ALICIA","Lab Technicians"],["3113","SANCHEZ RAMIREZ EDSON EDUARDO","Quality Residents"],["3124","RODRIGUEZ DELGADILLO MIRIAM","Quality Auditors"],["3242","BAUTISTA REYES JENIFER GUADALUPE","GP12"],["3310","MELENDEZ HERNANDEZ NAHOMI JUDITH","Lab Technicians"],["3312","MARTINEZ SOSA JORGE HUMBERTO","Quality Residents"],["3437","MORENO LOPEZ JUAN","GP12"],["3457","FOCIL MENDOZA KAREN","Lab Technicians"],["3482","PEREZ PEREZ AMILCAR BLADIMIR","GP12"],["3533","SALAZAR GONZALEZ GUADALUPE","GP12"],["3562","CRUZ ROSALES ELIAS","Quality Auditors"],["3694","NAJERA RAMIREZ NADIA RUBI","Quality Auditors"],["3734","MUÑIZ MARTINEZ MARIAN LIZETH","Lab Technicians"],["3737","FLORES HERNANDEZ FRANCISCO GERARDO","Lab Technicians"],["3827","PEREZ RUIZ AARON","GP12"],["3879","ZUÑIGA ARREDONDO GABRIELA ESMERALDA","Quality Auditors"],["3869","LISANDRO SOLORZANO ARGUELLO","GP12"],["3866","JIMENEZ SOLORZANO JHONATAN YAHIR","GP12"],["3865","MARTINEZ MARTINEZ MANUEL","GP12"],["2767","ELISEO EVELING JIMENEZ PEREZ","Quality Auditors"],["2087","DE LEON MENDEZ JAVIER YAIR","Quality Residents"],["3159","DE LEON MENDEZ GIANNY BLADIMIR","Quality Residents"],["1423","Alvarado Balandrán Jonathan Francisco","Customer Quality Engineer (QA)"],["1360","Cerecero Godina Paola Alejandra","Customer Quality Engineer (QA)"],["212","Casas Sandoval Laura Esthela","Process Quality Engineer (QC)"],["2855","Alfaro Rivera Luis Javier","Process Quality Engineer (QC)"],["2797","Guajardo Saucedo Saúl Daniel","Process Quality Engineer (QC)"],["3642","Jorge Adrian Sanchez Flores","Advance Quality Engineer"],["3600","Kim Sung Hoon","Lab & Incoming Responsible (QC)"],["3508","García Villarreal Alberto","Manager"]];
+const QUALITY_WC_JOBS = ['Customer Quality Engineer (QA)','Process Quality Engineer (QC)','Advance Quality Engineer','Lab & Incoming Responsible (QC)'];
+/* Registros ya existentes que corresponden a la persona oficial (estaban sin número, con número equivocado o duplicados) */
+const QUALITY_SYNC_ALIAS = {'2635':'emp038','2087':'emp032','3159':'emp008'};
+const QUALITY_SYNC_DUPES = {'2635':['pl092'],'2087':['pl064']};
+const QUALITY_SYNC_DEACTIVATE = ['3828'];
+/* Sincroniza UNA sola vez el personal de Calidad con la lista oficial. Quien no aparece en la lista no se toca,
+   salvo la baja explícita de QUALITY_SYNC_DEACTIVATE. */
+async function syncQualityOfficial(){
+  try{
+    const FLAG = 'roster:qualitySync-2026-12-10';
+    if(await storageGet(FLAG, true)) return;
+    let changed = 0;
+    for(const [num, fullName, areaOrJob] of QUALITY_OFFICIAL){
+      const isWC = QUALITY_WC_JOBS.includes(areaOrJob);
+      let e = roster.find(x=>x.id===QUALITY_SYNC_ALIAS[num]);
+      if(!e){ const c = roster.filter(x=>_normNum(x.empNum)===_normNum(num)); e = c.find(x=>x.active!==false) || c[0]; }
+      if(!e){
+        e = {id:'q'+num, name:fullName.split(' ').map(w=>w.charAt(0)+w.slice(1).toLowerCase()).join(' '), area:isWC?'White Collars':areaOrJob, job:isWC?areaOrJob:null, group:'A', qualification:null, empNum:String(num), fullName, active:true};
+        roster.push(e); changed++; continue;
+      }
+      const before = JSON.stringify([e.area,e.job,e.empNum,e.active,e.fullName]);
+      if(String(e.empNum||'')!==String(num) && _normNum(e.empNum)!==_normNum(num)) e.empNum = String(num);
+      if(num!=='3508'){   // 3508 (Dirección) conserva su área y puesto
+        if(isWC){ e.area='White Collars'; e.job=areaOrJob; }
+        else e.area = areaOrJob;
+      }
+      e.active = true;
+      if(!e.fullName || e.fullName.trim().split(/\s+/).length<2) e.fullName = fullName;
+      if(JSON.stringify([e.area,e.job,e.empNum,e.active,e.fullName])!==before) changed++;
+      for(const dupId of (QUALITY_SYNC_DUPES[num]||[])){
+        const d = roster.find(x=>x.id===dupId);
+        if(d && d!==e && (d.active===false || !(await storageGet('records:'+dupId, true)))){ roster = roster.filter(x=>x!==d); changed++; }
+      }
+    }
+    roster.forEach(e=>{ if(QUALITY_SYNC_DEACTIVATE.includes(_normNum(e.empNum)) && e.active!==false){ e.active=false; changed++; } });
+    if(changed) await saveRoster();
+    await storageSet(FLAG, String(changed), true);
+  }catch(err){ console.error('Sincronización de Calidad falló', err); }
+}
 async function loadRoster(){
   const raw = await storageGet('roster:employees', true);
   if(raw){
@@ -1886,7 +1927,7 @@ async function loadRoster(){
       roster = parsed;
       const ym = roster.find(e=>e.name==='Yamilet Villegas' && !e.empNum);
       if(ym){ ym.empNum = '2202'; await saveRoster(); }
-      await mergePlantSeed(); if(migrateAreas()) await saveRoster(); applyDirectivosOrder(); return;
+      await mergePlantSeed(); await syncQualityOfficial(); if(migrateAreas()) await saveRoster(); applyDirectivosOrder(); return;
     }
   }
   roster = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES)).map(e=>({...e, active:true}));
